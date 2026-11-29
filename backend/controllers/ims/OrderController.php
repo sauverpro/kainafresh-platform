@@ -505,7 +505,7 @@ class OrderController extends BaseController
 
         $this->jsonResponse([
             'success' => true,
-            'message' => 'Order deleted successfully'
+            'message' => 'Order soft-deleted successfully'
         ]);
     }
 

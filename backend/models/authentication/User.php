@@ -26,7 +26,7 @@ class User extends Model
         return $this->fetchOne($result);
     }
     public function findByUserId($userId) {
-        $sql = "SELECT * FROM `{$this->table}` WHERE `id` = ?";
+        $sql = "SELECT * FROM `{$this->table}` WHERE `id` = ? AND `deleted_at` IS NULL";
         $stmt = $this->db->prepare($sql);
         $stmt->bind_param("s",$userId);
         $stmt->execute();
@@ -34,7 +34,7 @@ class User extends Model
         return $this->fetchOne($result);
     }
     public function getAllUsers(){
-        $sql = "SELECT * FROM `{$this->table}`";
+        $sql = "SELECT * FROM `{$this->table}` WHERE `deleted_at` IS NULL";
         $stmt = $this->db->prepare($sql);
         $stmt->execute();
         $result = $stmt->get_result();
@@ -47,7 +47,7 @@ class User extends Model
 
     // get customers
      public function findCustomers() {
-        $sql = "SELECT * FROM `{$this->table}` WHERE `role` = ?";
+         $sql = "SELECT * FROM `{$this->table}` WHERE `role` = ? AND `deleted_at` IS NULL";
         $stmt = $this->db->prepare($sql);
         $role_type ="customer";
         $stmt->bind_param("s",$role_type);
@@ -62,7 +62,40 @@ class User extends Model
     }
     // delete user
      public function deleteUser($id){
-     return $this->delete($id);
+        $id = (int) $id;
+        if ($id <= 0) {
+            return false;
+        }
+
+        $connection = $this->db->getConnection();
+        $connection->begin_transaction();
+
+        $userStmt = $this->db->prepare(
+            "UPDATE `{$this->table}`
+             SET `status` = 'inactive', `deleted_at` = CURRENT_TIMESTAMP
+             WHERE `id` = ? AND `deleted_at` IS NULL"
+        );
+        $userStmt->bind_param("i", $id);
+
+        if (!$userStmt->execute() || $userStmt->affected_rows !== 1) {
+            $connection->rollback();
+            return false;
+        }
+
+        $ordersStmt = $this->db->prepare(
+            "UPDATE `orders`
+             SET `deleted_at` = CURRENT_TIMESTAMP
+             WHERE `user_id` = ? AND `deleted_at` IS NULL"
+        );
+        $ordersStmt->bind_param("i", $id);
+
+        if (!$ordersStmt->execute()) {
+            $connection->rollback();
+            return false;
+        }
+
+        $connection->commit();
+        return true;
     }
     // update password
     public function updatePassword($id, $newPassword) {
@@ -108,7 +141,7 @@ public function verifyAndUpdatePassword($id, $currentPassword, $newPassword) {
         return $this->updatePassword($id, $newPassword);
     }
 public function findByIdWithPassword($id) {
-        $sql = "SELECT * FROM `{$this->table}` WHERE `id` = ?";
+        $sql = "SELECT * FROM `{$this->table}` WHERE `id` = ? AND `deleted_at` IS NULL";
         $stmt = $this->db->prepare($sql);
         $stmt->bind_param("i", $id);
         $stmt->execute();

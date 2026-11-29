@@ -89,6 +89,14 @@ protected $customerModel;
                 'message' =>'Account not found!',
             ], 401);
         }
+
+        if (!empty($user['deleted_at'])) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'This account has been deactivated'
+            ], 403);
+            return;
+        }
         
         // Verify password
         if (!password_verify($data['password'], $user['password'])) {
@@ -313,16 +321,31 @@ public function destroy($id){
         ],403);
     }
 
+    $id = (int) $id;
+    if ($id <= 0) {
+        return $this->jsonResponse([
+            'success' => false,
+            'message' => 'Invalid user ID'
+        ], 422);
+    }
+
+    if (!$this->userModel->findByUserId($id)) {
+        return $this->jsonResponse([
+            'success' => false,
+            'message' => 'User not found or already deleted'
+        ], 404);
+    }
+
     $deleteduser = $this->userModel->deleteUser($id);
     if($deleteduser){
-        $this->jsonResponse([
-            'success'=> false,
-            'message'=> 'User Deleted!'
-        ],201);
+        return $this->jsonResponse([
+            'success' => true,
+            'message' => 'User and their orders soft-deleted successfully'
+        ]);
     }
-    $this->jsonResponse([
+    return $this->jsonResponse([
             'success'=> false,
-            'message'=> 'Something went wrong'
+            'message' => 'Failed to archive user'
         ],500);
 
 }

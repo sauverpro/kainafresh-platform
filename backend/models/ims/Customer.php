@@ -25,6 +25,7 @@ class Customer extends Model
                 c.*,
                 COALESCE(o.order_count, 0) AS total_orders
             FROM `{$this->table}` c
+            INNER JOIN `users` u ON u.id = c.user_id AND u.deleted_at IS NULL
             INNER JOIN (
                 SELECT user_id, MAX(id) AS max_id
                 FROM `{$this->table}`
@@ -34,6 +35,7 @@ class Customer extends Model
             LEFT JOIN (
                 SELECT user_id, COUNT(*) AS order_count
                 FROM `orders`
+                WHERE deleted_at IS NULL
                 GROUP BY user_id
             ) o ON o.user_id = c.user_id
             ORDER BY c.id DESC";

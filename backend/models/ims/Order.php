@@ -16,6 +16,25 @@ class Order extends Model
         'order_source'
     ];
 
+    public function find($id)
+    {
+        $sql = "SELECT * FROM `{$this->table}` WHERE `{$this->primaryKey}` = ? AND `deleted_at` IS NULL";
+        $stmt = $this->db->prepare($sql);
+        $stmt->bind_param("i", $id);
+        $stmt->execute();
+
+        return $this->fetchOne($stmt->get_result());
+    }
+
+    public function delete($id)
+    {
+        $sql = "UPDATE `{$this->table}` SET `deleted_at` = CURRENT_TIMESTAMP WHERE `{$this->primaryKey}` = ? AND `deleted_at` IS NULL";
+        $stmt = $this->db->prepare($sql);
+        $stmt->bind_param("i", $id);
+
+        return $stmt->execute() && $stmt->affected_rows === 1;
+    }
+
     /**
      * Get all orders with user and customer information.
      */
@@ -32,6 +51,7 @@ class Order extends Model
                 FROM `{$this->table}` o
                 INNER JOIN `users` u ON u.id = o.user_id
                 LEFT JOIN `customers` c ON c.id = o.customer_id
+                WHERE o.deleted_at IS NULL
                 ORDER BY o.id DESC";
 
         $stmt = $this->db->prepare($sql);
@@ -58,7 +78,7 @@ class Order extends Model
                 FROM `{$this->table}` o
                 INNER JOIN `users` u ON u.id = o.user_id
                 LEFT JOIN `customers` c ON c.id = o.customer_id
-                WHERE o.id = ?
+                WHERE o.id = ? AND o.deleted_at IS NULL
                 LIMIT 1";
 
         $stmt = $this->db->prepare($sql);
@@ -111,7 +131,7 @@ class Order extends Model
                 FROM `{$this->table}` o
                 INNER JOIN `users` u ON u.id = o.user_id
                 LEFT JOIN `customers` c ON c.id = o.customer_id
-                WHERE o.orderId = ?
+                WHERE o.orderId = ? AND o.deleted_at IS NULL
                 LIMIT 1";
 
         $stmt = $this->db->prepare($sql);
@@ -137,7 +157,7 @@ class Order extends Model
                 FROM `{$this->table}` o
                 INNER JOIN `users` u ON u.id = o.user_id
                 LEFT JOIN `customers` c ON c.id = o.customer_id
-                WHERE o.user_id = ?";
+                WHERE o.user_id = ? AND o.deleted_at IS NULL";
 
         $stmt = $this->db->prepare($sql);
         $stmt->bind_param("i", $id);

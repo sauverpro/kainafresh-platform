@@ -245,6 +245,7 @@ CREATE TABLE `orders` (
   `status` varchar(50) NOT NULL DEFAULT 'pending',
   `total` decimal(12,2) NOT NULL DEFAULT 0.00,
   `order_source` enum('ecommerce','externalorder') NOT NULL DEFAULT 'ecommerce',
+  `deleted_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -544,6 +545,7 @@ CREATE TABLE `users` (
   `role` varchar(20) DEFAULT 'customer',
   `status` varchar(20) DEFAULT 'active',
   `phone_number` varchar(15) DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

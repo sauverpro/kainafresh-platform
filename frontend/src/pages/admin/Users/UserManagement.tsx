@@ -368,7 +368,7 @@ export default function UserManagement() {
         return;
       }
       await apiDelete(`/api/admin/users/delete/${deleting.id}`);
-      toast.success(`User "${displayName(deleting)}" deleted`);
+      toast.success(`User "${displayName(deleting)}" archived`);
       setDeleting(null);
       await loadUsers();
     } catch (err: unknown) {
@@ -958,16 +958,16 @@ export default function UserManagement() {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
               <Trash2 size={16} />
             </span>
-            Delete User
+            Archive User
           </div>
         }
       >
         <p className="text-sm leading-relaxed text-gray-600">
-          Are you sure you want to delete user{" "}
+          Are you sure you want to archive user{" "}
           <strong className="text-gray-900">
             {deleting ? displayName(deleting) : ""}
           </strong>
-          ? This action cannot be undone.
+          ? Their account will be deactivated and their orders hidden from active order lists. The records will be retained.
         </p>
         <div className="mt-5 flex items-center justify-end gap-2">
           <button

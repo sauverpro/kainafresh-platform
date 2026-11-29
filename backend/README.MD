@@ -568,6 +568,7 @@ customers.id
 user_id is required and references the users table.
 customer_id is optional and references the customers table.
 If a customer is deleted, customer_id is set to NULL.
+Users and orders are soft-deleted: archiving a user deactivates the account and hides that user's orders, while retaining the customer profile and order history for referential integrity.
 Order Source
 Supported values:
 

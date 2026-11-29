@@ -415,7 +415,7 @@ export default function OrdersList() {
         throw new Error(response.message || 'Failed to delete order');
       }
 
-      toast.success(`Order ${deletingOrder.id} deleted successfully.`);
+      toast.success(`Order ${deletingOrder.id} archived successfully.`);
 
       // Remove from list
       setOrders((prev) =>
@@ -1170,16 +1170,16 @@ export default function OrdersList() {
             <div className="p-2 rounded-xl bg-rose-50 text-rose-600">
               <Trash2 size={18} />
             </div>
-            <span>Delete Order</span>
+            <span>Archive Order</span>
           </div>
         }
       >
         {deletingOrder && (
           <div className="space-y-4 pt-1 text-sm">
             <p className="text-gray-600 leading-relaxed text-center">
-              Are you sure you want to delete order{" "}
+              Are you sure you want to archive order{" "}
               <strong className="text-gray-900">#{deletingOrder.id}</strong>?
-              This action cannot be undone.
+              It will be hidden from the active order list, but its records will be retained.
             </p>
 
             <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs space-y-1.5">
