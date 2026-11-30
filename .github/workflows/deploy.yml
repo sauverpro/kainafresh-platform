@@ -83,9 +83,6 @@ jobs:
             --exclude='/.env' \
             --exclude='/app.zip' \
             --exclude='/README.MD' \
-            --exclude='/create_db.php' \
-            --exclude='/migrations/***' \
-            --exclude='/uploads/***' \
             --exclude='/node_modules/***' \
             --exclude='/package-lock.json' \
             -e "ssh -i $HOME/.ssh/cpanel_deploy_key -p $CPANEL_PORT -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" \
