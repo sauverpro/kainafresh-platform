@@ -1,0 +1,3 @@
+# Migrations run only from the command line (GitHub Actions over SSH).
+# Block all web access so nobody can trigger them from a browser.
+Require all denied
