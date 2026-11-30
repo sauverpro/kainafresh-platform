@@ -88,3 +88,24 @@ jobs:
             -e "ssh -i $HOME/.ssh/cpanel_deploy_key -p $CPANEL_PORT -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" \
             backend/ \
             "$CPANEL_USER@$CPANEL_HOST:$REMOTE_PATH/"
+
+      - name: Run database migrations
+        env:
+          CPANEL_HOST: ${{ vars.CPANEL_HOST || 'ssh.gb.stackcp.com' }}
+          CPANEL_USER: ${{ vars.CPANEL_USER || 'kainafresh.rw' }}
+          CPANEL_PORT: ${{ vars.CPANEL_PORT || '22' }}
+          REMOTE_PATH: ${{ vars.CPANEL_BACKEND_PATH }}
+        run: |
+          # Runs only migrations not yet recorded in the `migrations` table.
+          # The runner prints errors instead of exiting non-zero, so scan its output too.
+          set -o pipefail
+          ssh -i "$HOME/.ssh/cpanel_deploy_key" -p "$CPANEL_PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "$CPANEL_USER@$CPANEL_HOST" \
+            "cd '$REMOTE_PATH' && php migrations/MigrationRunner.php migrate" \
+            | tee migrate.log
+          if grep -qiE 'error|failed|exception' migrate.log; then
+            echo "::error::Migration output reported an error (see log above)"
+            exit 1
+          fi

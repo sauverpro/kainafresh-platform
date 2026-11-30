@@ -3,7 +3,7 @@
 // Migration: Create notifications_table table
 // Created: 2026-09-22 10:21:44
 
-class NotificationsTable extends Migration
+class CreateNotificationsTable extends Migration
 {
     public function up()
     {
