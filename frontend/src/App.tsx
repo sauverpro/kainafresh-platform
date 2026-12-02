@@ -59,6 +59,10 @@ const TrainingDevelopment = lazy(() => import("./pages/admin/HR/TrainingDevelopm
 const HealthSafety = lazy(() => import("./pages/admin/HR/HealthSafety"));
 const Insurance = lazy(() => import("./pages/admin/HR/Insurance"));
 
+// Farm management pages
+const FarmDashboard = lazy(() => import("./pages/admin/Farm/FarmDashboard"));
+const FarmProfile = lazy(() => import("./pages/admin/Farm/FarmProfile"));
+
 // Customer Portal Pages
 const CustomerLayout = lazy(() => import("./components/layout/CustomerLayout"));
 const CustomerDashboard = lazy(() => import("./pages/customer/CustomerDashboard"));
@@ -114,6 +118,8 @@ const routes = sideNavData
     (route) =>
       !route.path.startsWith("/cms/") &&
       !route.path.startsWith("/admin/hr/") &&
+      route.path !== "/admin/farm/dashboard" &&
+      route.path !== "/admin/farm/profile" &&
       route.path !== "/settings" &&
       route.path !== "/notifications" &&
       route.path !== "/admin/users" &&
@@ -188,6 +194,8 @@ function App() {
                 <Route path="/admin/hr/training" element={<TrainingDevelopment />} />
                 <Route path="/admin/hr/health-safety" element={<HealthSafety />} />
                 <Route path="/admin/hr/insurance" element={<Insurance />} />
+                <Route path="/admin/farm/dashboard" element={<FarmDashboard />} />
+                <Route path="/admin/farm/profile" element={<FarmProfile />} />
                 {routes.map((route) => (
                   <Route
                     key={route.path}
