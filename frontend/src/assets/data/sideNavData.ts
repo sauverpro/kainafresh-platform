@@ -6,6 +6,7 @@ import {
   Users2,
   Users,
   Settings,
+  Sprout,
 } from "lucide-react";
 import type { NavSection } from "./sideNavData.types";
 
@@ -61,6 +62,22 @@ export const sideNavData: NavSection[] = [
           { label: "Training & Development", path: "/admin/hr/training" },
           { label: "Health & Safety", path: "/admin/hr/health-safety" },
           { label: "Insurance", path: "/admin/hr/insurance" },
+        ],
+      },
+      {
+        id: "farm",
+        label: "Farm Management",
+        icon: Sprout,
+        subItems: [
+          { label: "Farm Dashboard", path: "/admin/farm/dashboard" },
+          { label: "Farm Profile & Land", path: "/admin/farm/profile" },
+          { label: "Crop Planning", path: "/admin/farm/crop-planning" },
+          { label: "Farm Inputs", path: "/admin/farm/inputs" },
+          { label: "Pest & Disease", path: "/admin/farm/pest-disease" },
+          { label: "Equipment", path: "/admin/farm/equipment" },
+          { label: "Labor & Staff", path: "/admin/farm/labor" },
+          { label: "Farm Finances", path: "/admin/farm/finances" },
+          { label: "Risk Assessment", path: "/admin/farm/risk-assessment" },
         ],
       },
       {
