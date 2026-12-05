@@ -16,7 +16,6 @@ import { toast } from "sonner";
 import Modal from "../../../components/ui/Modal";
 import { apiDelete, apiGet, apiPost, apiPut } from "../../../api/client";
 import { usePageTitle } from "../../../hooks/usePageTitle";
-import { useFarmStore } from "../../../store/useFarmStore";
 
 type Section = "farms" | "crop-zones" | "water-sources";
 
@@ -54,6 +53,19 @@ interface EmployeeRecord {
   emp_number?: string | null;
 }
 
+interface WaterResourceRecord {
+  id: number | string;
+  source_name: string;
+  source_type?: string | null;
+  farm_id: number | string;
+  capacity?: number | string | null;
+  location?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  water_quality?: string | null;
+  status?: string | null;
+}
+
 interface FarmForm {
   farm_name: string;
   farm_size: string;
@@ -70,7 +82,12 @@ interface FarmForm {
   current_crop: string;
   water_name: string;
   water_type: string;
+  water_farm_id: string;
   water_capacity: string;
+  water_location: string;
+  water_latitude: string;
+  water_longitude: string;
+  water_quality: string;
 }
 
 const createEmptyForm = (): FarmForm => ({
@@ -89,11 +106,17 @@ const createEmptyForm = (): FarmForm => ({
   current_crop: "",
   water_name: "",
   water_type: "Spring",
+  water_farm_id: "",
   water_capacity: "",
+  water_location: "",
+  water_latitude: "",
+  water_longitude: "",
+  water_quality: "",
 });
 
 const inputClass =
   "mt-1 w-full rounded-md border border-gray-300 bg-white p-2.5 text-sm text-gray-900 outline-none focus:border-[#076935]";
+const waterQualityOptions = ["Excellent", "Good", "Fair", "Poor", "Untested"];
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "The request failed.";
@@ -102,10 +125,10 @@ function getErrorMessage(error: unknown) {
 export default function FarmProfile() {
   usePageTitle("farm-profile", "Farm Profile");
 
-  const { waterResources, addWaterResource } = useFarmStore();
   const [section, setSection] = useState<Section>("farms");
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [cropZones, setCropZones] = useState<CropZoneRecord[]>([]);
+  const [waterResources, setWaterResources] = useState<WaterResourceRecord[]>([]);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -120,9 +143,15 @@ export default function FarmProfile() {
     setLoadError(null);
 
     try {
-      const [farmResponse, cropZoneResponse, employeeResponse] = await Promise.all([
+      const [
+        farmResponse,
+        cropZoneResponse,
+        waterResourceResponse,
+        employeeResponse,
+      ] = await Promise.all([
         apiGet<ApiResponse<FarmRecord[]>>("/api/farms"),
         apiGet<ApiResponse<CropZoneRecord[]>>("/api/crop-zones"),
+        apiGet<ApiResponse<WaterResourceRecord[]>>("/api/water-resources"),
         apiGet<ApiResponse<EmployeeRecord[]>>("/api/employees"),
       ]);
 
@@ -131,16 +160,19 @@ export default function FarmProfile() {
         !Array.isArray(farmResponse.data) ||
         !cropZoneResponse.success ||
         !Array.isArray(cropZoneResponse.data) ||
+        !waterResourceResponse.success ||
+        !Array.isArray(waterResourceResponse.data) ||
         !employeeResponse.success ||
         !Array.isArray(employeeResponse.data)
       ) {
         throw new Error(
-          "Farm, crop zone, and employee records could not be loaded.",
+          "Farm, crop zone, water source, and employee records could not be loaded.",
         );
       }
 
       setFarms(farmResponse.data);
       setCropZones(cropZoneResponse.data);
+      setWaterResources(waterResourceResponse.data);
       setEmployees(employeeResponse.data);
     } catch (error) {
       const message = getErrorMessage(error);
@@ -164,8 +196,37 @@ export default function FarmProfile() {
     setForm(createEmptyForm());
     setIsModalOpen(true);
 
-    if (section === "farms") {
-      fillCoordinatesFromLocation();
+    if (section === "farms" || section === "water-sources") {
+      fillCoordinatesFromLocation(
+        section === "farms" ? "farm" : "water-source",
+      );
+    }
+  };
+
+  const deleteWaterResource = async (resource: WaterResourceRecord) => {
+    if (!window.confirm(`Delete "${resource.source_name}"?`)) {
+      return;
+    }
+
+    try {
+      const response = await apiDelete<ApiResponse<unknown>>(
+        `/api/water-resources/${resource.id}`,
+      );
+
+      if (!response.success) {
+        throw new Error(
+          response.message || "The water source could not be deleted.",
+        );
+      }
+
+      setWaterResources((current) =>
+        current.filter(
+          (item) => String(item.id) !== String(resource.id),
+        ),
+      );
+      toast.success("Water source deleted successfully.");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
     }
   };
 
@@ -182,6 +243,26 @@ export default function FarmProfile() {
         farm.farm_manager_id == null ? "" : String(farm.farm_manager_id),
       field_boundaries: farm.field_boundaries || "",
       status: farm.status || "active",
+    });
+    setIsModalOpen(true);
+  };
+
+  const openWaterResourceEdit = (resource: WaterResourceRecord) => {
+    setEditingId(resource.id);
+    setForm({
+      ...createEmptyForm(),
+      water_name: resource.source_name || "",
+      water_type: resource.source_type || "Spring",
+      water_farm_id: String(resource.farm_id),
+      water_capacity:
+        resource.capacity == null ? "" : String(resource.capacity),
+      water_location: resource.location || "",
+      water_latitude:
+        resource.latitude == null ? "" : String(resource.latitude),
+      water_longitude:
+        resource.longitude == null ? "" : String(resource.longitude),
+      water_quality: resource.water_quality || "",
+      status: resource.status || "active",
     });
     setIsModalOpen(true);
   };
@@ -347,17 +428,60 @@ export default function FarmProfile() {
     }
   };
 
-  const saveWaterResource = () => {
-    addWaterResource({
-      name: form.water_name.trim(),
-      type: form.water_type,
-      capacity: form.water_capacity.trim(),
-    });
-    toast.success("Water source added to this session.");
-    closeModal();
+  const saveWaterResource = async () => {
+    const payload = {
+      source_name: form.water_name.trim(),
+      source_type: form.water_type,
+      farm_id: Number(form.water_farm_id),
+      capacity: form.water_capacity.trim() || null,
+      location: form.water_location.trim() || null,
+      latitude: form.water_latitude.trim() || null,
+      longitude: form.water_longitude.trim() || null,
+      water_quality: form.water_quality.trim() || null,
+      status: form.status,
+    };
+
+    try {
+      setIsSaving(true);
+      const response = editingId === null
+        ? await apiPost<ApiResponse<WaterResourceRecord>>(
+            "/api/water-resources",
+            payload,
+          )
+        : await apiPut<ApiResponse<WaterResourceRecord>>(
+            `/api/water-resources/${editingId}`,
+            payload,
+          );
+
+      if (!response.success || !response.data) {
+        throw new Error(
+          response.message || "The water source could not be saved.",
+        );
+      }
+
+      if (editingId === null) {
+        setWaterResources((current) => [...current, response.data!]);
+        toast.success("Water source created successfully.");
+      } else {
+        setWaterResources((current) =>
+          current.map((resource) =>
+            String(resource.id) === String(editingId)
+              ? response.data!
+              : resource,
+          ),
+        );
+        toast.success("Water source updated successfully.");
+      }
+
+      closeModal();
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  function fillCoordinatesFromLocation() {
+  function fillCoordinatesFromLocation(target: "farm" | "water-source") {
     if (!navigator.geolocation) {
       toast.error(
         "Location services are unavailable. You can enter coordinates manually.",
@@ -368,12 +492,15 @@ export default function FarmProfile() {
     setIsLocating(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        const latitudeKey = target === "farm" ? "latitude" : "water_latitude";
+        const longitudeKey =
+          target === "farm" ? "longitude" : "water_longitude";
         setForm((current) => ({
           ...current,
-          latitude:
-            current.latitude || position.coords.latitude.toFixed(7),
-          longitude:
-            current.longitude || position.coords.longitude.toFixed(7),
+          [latitudeKey]:
+            current[latitudeKey] || position.coords.latitude.toFixed(7),
+          [longitudeKey]:
+            current[longitudeKey] || position.coords.longitude.toFixed(7),
         }));
         setIsLocating(false);
         toast.success("Coordinates filled from your current location.");
@@ -406,7 +533,7 @@ export default function FarmProfile() {
     } else if (section === "crop-zones") {
       await saveCropZone();
     } else {
-      saveWaterResource();
+      await saveWaterResource();
     }
   };
 
@@ -433,8 +560,10 @@ export default function FarmProfile() {
         type={type}
         min={
           key === "latitude"
+            || key === "water_latitude"
             ? "-90"
             : key === "longitude"
+              || key === "water_longitude"
               ? "-180"
               : type === "number"
                 ? "0"
@@ -442,8 +571,10 @@ export default function FarmProfile() {
         }
         max={
           key === "latitude"
+            || key === "water_latitude"
             ? "90"
             : key === "longitude"
+              || key === "water_longitude"
               ? "180"
               : undefined
         }
@@ -622,11 +753,6 @@ export default function FarmProfile() {
         <Droplets className="text-sky-700" size={21} />
       </div>
 
-      <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800">
-        Water-source API routes are not available yet. Entries here are
-        temporary local data.
-      </p>
-
       {waterResources.length === 0 ? (
         <div className="rounded-xl border border-dashed border-gray-300 p-8 text-center">
           <Droplets className="mx-auto text-gray-400" size={28} />
@@ -637,18 +763,55 @@ export default function FarmProfile() {
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
           {waterResources.map((resource) => (
-            <article
-              key={resource.id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-4"
-            >
-              <div>
-                <h3 className="text-sm font-bold text-gray-900">
-                  {resource.name}
-                </h3>
-                <p className="mt-1 text-xs text-gray-500">{resource.type}</p>
+            <article key={resource.id} className="rounded-xl border border-gray-100 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900">
+                    {resource.source_name}
+                  </h3>
+                  <p className="mt-1 text-xs text-gray-500">
+                    {resource.source_type || "Type not set"} ·{" "}
+                    {farms.find(
+                      (farm) => String(farm.id) === String(resource.farm_id),
+                    )?.farm_name || `Farm #${resource.farm_id}`}
+                  </p>
+                  <p className="mt-2 text-xs text-gray-600">
+                    Capacity: {resource.capacity ?? "Not set"}
+                    {resource.location ? ` · ${resource.location}` : ""}
+                  </p>
+                  {(resource.latitude || resource.longitude) && (
+                    <p className="mt-1 text-[11px] text-gray-500">
+                      Coordinates: {resource.latitude || "—"},{" "}
+                      {resource.longitude || "—"}
+                    </p>
+                  )}
+                  {resource.water_quality && (
+                    <p className="mt-1 text-[11px] text-gray-500">
+                      Quality: {resource.water_quality}
+                    </p>
+                  )}
+                </div>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => openWaterResourceEdit(resource)}
+                    aria-label={`Edit ${resource.source_name}`}
+                    className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-[#076935]"
+                  >
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void deleteWaterResource(resource)}
+                    aria-label={`Delete ${resource.source_name}`}
+                    className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
               </div>
-              <p className="text-right text-xs font-semibold text-gray-600">
-                {resource.capacity}
+              <p className="mt-2 text-[11px] capitalize text-gray-500">
+                Status: {resource.status || "active"}
               </p>
             </article>
           ))}
@@ -693,7 +856,10 @@ export default function FarmProfile() {
           <button
             type="button"
             onClick={openNewForm}
-            disabled={section === "crop-zones" && farms.length === 0}
+            disabled={
+              (section === "crop-zones" || section === "water-sources") &&
+              farms.length === 0
+            }
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#076935] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#055028] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus size={16} /> Add {sectionLabel}
@@ -841,7 +1007,7 @@ export default function FarmProfile() {
                   </div>
                   <button
                     type="button"
-                    onClick={fillCoordinatesFromLocation}
+                    onClick={() => fillCoordinatesFromLocation("farm")}
                     disabled={isLocating}
                     className="inline-flex items-center justify-center gap-2 self-start rounded-lg border border-[#076935]/20 px-3 py-2 text-xs font-bold text-[#076935] transition hover:bg-emerald-50 disabled:opacity-50 sm:self-auto"
                   >
@@ -926,7 +1092,24 @@ export default function FarmProfile() {
           {section === "water-sources" && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {renderInput("water_name", "Source name", "text", true)}
-              {renderInput("water_capacity", "Capacity / output", "text", true)}
+              <div>
+                <label className="text-xs font-bold text-gray-700">Farm *</label>
+                <select
+                  required
+                  value={form.water_farm_id}
+                  onChange={(event) =>
+                    updateForm("water_farm_id", event.target.value)
+                  }
+                  className={inputClass}
+                >
+                  <option value="">Select a farm</option>
+                  {farms.map((farm) => (
+                    <option key={farm.id} value={farm.id}>
+                      {farm.farm_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label className="text-xs font-bold text-gray-700">
                   Source type
@@ -941,9 +1124,79 @@ export default function FarmProfile() {
                   <option>Spring</option>
                   <option>Reservoir</option>
                   <option>Well</option>
+                  <option>Lake</option>
+                  <option>Municipal</option>
+                  <option>Borehole</option>
                   <option>River</option>
                   <option>Rainwater collection</option>
                   <option>Other</option>
+                </select>
+              </div>
+              {renderInput("water_capacity", "Capacity", "number")}
+              {renderInput("water_location", "Location")}
+              <div className="sm:col-span-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-xs font-bold text-gray-700">
+                      Water-source coordinates
+                    </p>
+                    <p className="mt-1 text-[11px] text-gray-500">
+                      Use your device location or enter the coordinates manually.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fillCoordinatesFromLocation("water-source")}
+                    disabled={isLocating}
+                    className="inline-flex items-center justify-center gap-2 self-start rounded-lg border border-[#076935]/20 px-3 py-2 text-xs font-bold text-[#076935] transition hover:bg-emerald-50 disabled:opacity-50 sm:self-auto"
+                  >
+                    {isLocating ? (
+                      <LoaderCircle className="animate-spin" size={15} />
+                    ) : (
+                      <LocateFixed size={15} />
+                    )}
+                    {isLocating ? "Getting location…" : "Use my location"}
+                  </button>
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {renderInput("water_latitude", "Latitude", "number")}
+                  {renderInput("water_longitude", "Longitude", "number")}
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-700">
+                  Water quality
+                </label>
+                <select
+                  value={form.water_quality}
+                  onChange={(event) =>
+                    updateForm("water_quality", event.target.value)
+                  }
+                  className={inputClass}
+                >
+                  <option value="">Select quality</option>
+                  {form.water_quality &&
+                    !waterQualityOptions.includes(form.water_quality) && (
+                      <option value={form.water_quality}>
+                        {form.water_quality}
+                      </option>
+                    )}
+                  {waterQualityOptions.map((quality) => (
+                    <option key={quality} value={quality}>
+                      {quality}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-700">Status</label>
+                <select
+                  value={form.status}
+                  onChange={(event) => updateForm("status", event.target.value)}
+                  className={inputClass}
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
                 </select>
               </div>
             </div>
