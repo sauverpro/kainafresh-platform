@@ -3,10 +3,12 @@
 class FarmController extends BaseController
 {
     private $farmModel;
+    private $employeeModel;
 
     public function __construct()
     {
         $this->farmModel = new Farm();
+        $this->employeeModel = new EmployeeProfile();
     }
 
     /**
@@ -64,6 +66,17 @@ class FarmController extends BaseController
             ], 422);
         }
 
+        $managerId = null;
+        if (!empty($data['farm_manager_id'])) {
+            $managerId = (int) $data['farm_manager_id'];
+            if ($managerId <= 0 || !$this->employeeModel->find($managerId)) {
+                $this->jsonResponse([
+                    'success' => false,
+                    'message' => 'Farm manager employee not found'
+                ], 422);
+            }
+        }
+
         $payload = array_intersect_key($data, array_flip([
             'farm_name',
             'farm_size',
@@ -75,6 +88,7 @@ class FarmController extends BaseController
             'status'
         ]));
         $payload['farm_name'] = $farmName;
+        $payload['farm_manager_id'] = $managerId;
 
         $farm = $this->farmModel->createFarm($payload);
 
@@ -133,6 +147,21 @@ class FarmController extends BaseController
                     'success' => false,
                     'message' => 'Farm name cannot be empty'
                 ], 422);
+            }
+        }
+
+        if (array_key_exists('farm_manager_id', $payload)) {
+            if (empty($payload['farm_manager_id'])) {
+                $payload['farm_manager_id'] = null;
+            } else {
+                $managerId = (int) $payload['farm_manager_id'];
+                if ($managerId <= 0 || !$this->employeeModel->find($managerId)) {
+                    $this->jsonResponse([
+                        'success' => false,
+                        'message' => 'Farm manager employee not found'
+                    ], 422);
+                }
+                $payload['farm_manager_id'] = $managerId;
             }
         }
 
