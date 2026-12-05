@@ -7,6 +7,24 @@ $router->addRoute('GET','/api/auth/me','AuthController@me','auth');
 
 /*
 |--------------------------------------------------------------------------
+| Farm Management
+|--------------------------------------------------------------------------
+*/
+
+$router->addRoute('GET', '/api/farms', 'FarmController@index', 'auth');
+$router->addRoute('GET', '/api/farms/{id}', 'FarmController@show', 'auth');
+$router->addRoute('POST', '/api/farms', 'FarmController@store', 'auth');
+$router->addRoute('PUT', '/api/farms/{id}', 'FarmController@update', 'auth');
+$router->addRoute('DELETE', '/api/farms/{id}', 'FarmController@delete', 'auth');
+
+$router->addRoute('GET', '/api/crop-zones', 'CropZoneController@index', 'auth');
+$router->addRoute('GET', '/api/crop-zones/{id}', 'CropZoneController@show', 'auth');
+$router->addRoute('POST', '/api/crop-zones', 'CropZoneController@store', 'auth');
+$router->addRoute('PUT', '/api/crop-zones/{id}', 'CropZoneController@update', 'auth');
+$router->addRoute('DELETE', '/api/crop-zones/{id}', 'CropZoneController@delete', 'auth');
+
+/*
+|--------------------------------------------------------------------------
 | Pages
 |--------------------------------------------------------------------------
 */
