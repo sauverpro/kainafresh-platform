@@ -22,6 +22,7 @@ spl_autoload_register(function ($class) {
         __DIR__ . '/models/',
         __DIR__ . '/models/ims/',
         __DIR__ . '/models/HR/',
+        __DIR__ . '/models/farm/',
          __DIR__ . '/models/webcontent/',
           __DIR__ . '/models/authentication/',
         __DIR__ . '/middleware/',

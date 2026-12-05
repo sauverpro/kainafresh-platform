@@ -3,11 +3,11 @@
 // Migration: Create farm_equipment_maintenances_table table
 // Created: 2026-12-05 14:44:14
 
-class FarmEquipmentMaintenancesTable extends Migration
+class CreateFarmEquipmentMaintenancesTable extends Migration
 {
     public function up()
     {
-        $this->createTable('farm_equipment_maintenances_table', [
+        $this->createTable('farm_equipment_maintenances', [
             // Example columns:
             // relationship to farm table
             ['name' => 'farm_id', 'type' => 'INT', 'length' => 11, 'foreign_key' => ['table' => 'farms', 'column' => 'id']],
@@ -34,6 +34,6 @@ class FarmEquipmentMaintenancesTable extends Migration
     
     public function down()
     {
-        $this->dropTable('farm_equipment_maintenances_table');
+        $this->dropTable('farm_equipment_maintenances');
     }
 }
