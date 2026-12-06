@@ -62,6 +62,7 @@ const Insurance = lazy(() => import("./pages/admin/HR/Insurance"));
 // Farm management pages
 const FarmDashboard = lazy(() => import("./pages/admin/Farm/FarmDashboard"));
 const FarmProfile = lazy(() => import("./pages/admin/Farm/FarmProfile"));
+const CropPlanning = lazy(() => import("./pages/admin/Farm/CropPlanning"));
 const FarmInputsManagement = lazy(
   () => import("./pages/admin/Farm/FarmInputsManagement"),
 );
@@ -123,6 +124,7 @@ const routes = sideNavData
       !route.path.startsWith("/admin/hr/") &&
       route.path !== "/admin/farm/dashboard" &&
       route.path !== "/admin/farm/profile" &&
+      route.path !== "/admin/farm/crop-planning" &&
       route.path !== "/admin/farm/inputs" &&
       route.path !== "/settings" &&
       route.path !== "/notifications" &&
@@ -200,6 +202,10 @@ function App() {
                 <Route path="/admin/hr/insurance" element={<Insurance />} />
                 <Route path="/admin/farm/dashboard" element={<FarmDashboard />} />
                 <Route path="/admin/farm/profile" element={<FarmProfile />} />
+                <Route
+                  path="/admin/farm/crop-planning"
+                  element={<CropPlanning />}
+                />
                 <Route
                   path="/admin/farm/inputs"
                   element={<FarmInputsManagement />}

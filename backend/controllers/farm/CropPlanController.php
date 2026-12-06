@@ -43,7 +43,10 @@ class CropPlanController extends BaseController
     public function store()
     {
         $data = $this->getRequestData();
-        $validation = $this->validateRequired($data, ['crop_zone_id', 'crop_name']);
+        $validation = $this->validateRequired(
+            $data,
+            ['crop_zone_id', 'crop_name', 'season', 'yield_unit']
+        );
         if ($validation) {
             $this->jsonResponse(['success' => false, 'message' => $validation], 422);
         }
@@ -59,8 +62,13 @@ class CropPlanController extends BaseController
         ]));
         $payload['crop_zone_id'] = $cropZoneId;
         $payload['crop_name'] = trim($payload['crop_name']);
-        if ($payload['crop_name'] === '') {
-            $this->jsonResponse(['success' => false, 'message' => 'Crop name is required'], 422);
+        $payload['season'] = trim((string) $payload['season']);
+        $payload['yield_unit'] = trim((string) $payload['yield_unit']);
+        if ($payload['crop_name'] === '' || $payload['season'] === '' || $payload['yield_unit'] === '') {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Crop name, season, and yield unit are required'
+            ], 422);
         }
         $cropPlan = $this->cropPlanModel->create($payload);
 
@@ -105,6 +113,17 @@ class CropPlanController extends BaseController
             $payload['crop_name'] = trim((string) $payload['crop_name']);
             if ($payload['crop_name'] === '') {
                 $this->jsonResponse(['success' => false, 'message' => 'Crop name cannot be empty'], 422);
+            }
+            foreach (['season', 'yield_unit'] as $requiredField) {
+                if (array_key_exists($requiredField, $payload)) {
+                    $payload[$requiredField] = trim((string) $payload[$requiredField]);
+                    if ($payload[$requiredField] === '') {
+                        $this->jsonResponse([
+                            'success' => false,
+                            'message' => ucfirst(str_replace('_', ' ', $requiredField)) . ' cannot be empty'
+                        ], 422);
+                    }
+                }
             }
         }
         if (empty($payload)) {
