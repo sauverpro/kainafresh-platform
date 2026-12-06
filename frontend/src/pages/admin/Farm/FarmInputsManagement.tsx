@@ -60,6 +60,7 @@ interface FarmInputBatchRecord {
 
 interface FarmInputMovementRecord {
   id: number | string;
+  reference_id?: number | string | null;
   movement_type: string;
   quantity_delta: number | string;
   balance_before: number | string;
@@ -68,6 +69,8 @@ interface FarmInputMovementRecord {
   total_cost?: number | string | null;
   input_cost_currency?: string | null;
   employee_name?: string | null;
+  supplier_name?: string | null;
+  batch_expiry_date?: string | null;
   notes?: string | null;
   created_at?: string | null;
 }
@@ -90,6 +93,11 @@ interface InputForm {
 }
 
 type SummaryFilter = "all" | "low-stock" | "expiring";
+type AdjustmentType = "correction" | "expired" | "damaged";
+
+function isAdjustmentType(value: string): value is AdjustmentType {
+  return value === "correction" || value === "expired" || value === "damaged";
+}
 
 const EXPIRING_WITHIN_DAYS = 30;
 const inputClass =
@@ -153,6 +161,15 @@ function isExpiringBatch(batch: FarmInputBatchRecord): boolean {
   );
 }
 
+function isExpiredBatch(batch: FarmInputBatchRecord): boolean {
+  const days = daysUntilExpiry(batch.expiry_date);
+  return (
+    (parseNumber(batch.remaining_quantity) ?? 0) > 0 &&
+    days != null &&
+    days < 0
+  );
+}
+
 function daysUntilExpiry(expiryDate?: string | null): number | null {
   if (!expiryDate) return null;
   const datePart = expiryDate.slice(0, 10);
@@ -200,6 +217,21 @@ function formatDateTime(value?: string | null): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
+function movementLabel(type: string): string {
+  const labels: Record<string, string> = {
+    opening: "Opening balance",
+    receipt: "Stock in",
+    stock_in: "Stock in",
+    usage: "Stock out",
+    stock_out: "Stock out",
+    adjustment: "Stock correction",
+    correction: "Stock correction",
+    expired: "Expired write-off",
+    damaged: "Damaged write-off",
+  };
+  return labels[type] || type.replaceAll("_", " ");
+}
+
 export default function FarmInputsManagement() {
   usePageTitle("farm-inputs", "Farm Inputs");
 
@@ -215,7 +247,10 @@ export default function FarmInputsManagement() {
   const [form, setForm] = useState<InputForm>(createEmptyForm);
   const [adjustingInput, setAdjustingInput] =
     useState<FarmInputRecord | null>(null);
+  const [adjustmentType, setAdjustmentType] =
+    useState<AdjustmentType>("correction");
   const [adjustedStock, setAdjustedStock] = useState("");
+  const [adjustmentBatchId, setAdjustmentBatchId] = useState("");
   const [adjustedMinimumStock, setAdjustedMinimumStock] = useState("");
   const [adjustmentNotes, setAdjustmentNotes] = useState("");
   const [historyInput, setHistoryInput] = useState<FarmInputRecord | null>(null);
@@ -280,6 +315,20 @@ export default function FarmInputsManagement() {
   const formUnitCost = parseNumber(form.input_cost) ?? 0;
   const formCurrentStock = formInitialStock + formQuantity;
   const formTotalCost = formQuantity * formUnitCost;
+  const eligibleAdjustmentBatches = adjustingInput
+    ? batches.filter((batch) => {
+        if (
+          String(batch.farm_input_id) !== String(adjustingInput.id) ||
+          (parseNumber(batch.remaining_quantity) ?? 0) <= 0
+        ) {
+          return false;
+        }
+        return adjustmentType === "expired" ? isExpiredBatch(batch) : true;
+      })
+    : [];
+  const selectedAdjustmentBatch = eligibleAdjustmentBatches.find(
+    (batch) => String(batch.id) === adjustmentBatchId,
+  );
 
   const stats = useMemo(() => {
     const lowStockCount = inputs.filter(isLowStock).length;
@@ -452,6 +501,8 @@ export default function FarmInputsManagement() {
   const openStockAdjustment = (input: FarmInputRecord) => {
     setAdjustingInput(input);
     setAdjustedStock(String(currentStock(input)));
+    setAdjustmentType("correction");
+    setAdjustmentBatchId("");
     setAdjustedMinimumStock(String(parseNumber(input.minimum_stock) ?? 0));
     setAdjustmentNotes("");
     setIsAdjustOpen(true);
@@ -460,7 +511,9 @@ export default function FarmInputsManagement() {
   const closeStockAdjustment = () => {
     setIsAdjustOpen(false);
     setAdjustingInput(null);
+    setAdjustmentType("correction");
     setAdjustedStock("");
+    setAdjustmentBatchId("");
     setAdjustedMinimumStock("");
     setAdjustmentNotes("");
   };
@@ -469,15 +522,33 @@ export default function FarmInputsManagement() {
     event.preventDefault();
     if (!adjustingInput || adjustedStock.trim() === "") return;
 
-    const nextStock = Number(adjustedStock);
+    const quantity = Number(adjustedStock);
     const nextMinimumStock = Number(adjustedMinimumStock);
     if (
-      !Number.isFinite(nextStock) ||
-      nextStock < 0 ||
+      !Number.isFinite(quantity) ||
+      quantity < 0 ||
+      (adjustmentType !== "correction" && quantity <= 0) ||
       !Number.isFinite(nextMinimumStock) ||
       nextMinimumStock < 0
     ) {
-      toast.error("Stock values must be non-negative numbers.");
+      toast.error(
+        adjustmentType === "correction"
+          ? "Stock values must be non-negative numbers."
+          : "Enter a write-off quantity greater than zero and a valid minimum stock.",
+      );
+      return;
+    }
+    if (
+      adjustmentType !== "correction" &&
+      !eligibleAdjustmentBatches.some(
+        (batch) => String(batch.id) === adjustmentBatchId,
+      )
+    ) {
+      toast.error("Select an available stock batch for this write-off.");
+      return;
+    }
+    if (!adjustmentNotes.trim()) {
+      toast.error("Enter a reason for this stock adjustment.");
       return;
     }
 
@@ -486,7 +557,10 @@ export default function FarmInputsManagement() {
       const response = await apiPost<ApiResponse<FarmInputRecord>>(
         `/api/farm-inputs/${adjustingInput.id}/adjustments`,
         {
-          current_stock: nextStock,
+          adjustment_type: adjustmentType,
+          quantity,
+          batch_id:
+            adjustmentType === "correction" ? null : Number(adjustmentBatchId),
           minimum_stock: nextMinimumStock,
           notes: adjustmentNotes.trim() || null,
         },
@@ -497,7 +571,7 @@ export default function FarmInputsManagement() {
         );
       }
 
-      toast.success("Stock adjusted successfully.");
+      toast.success("Stock movement recorded successfully.");
       closeStockAdjustment();
       await loadData();
     } catch (error) {
@@ -622,7 +696,7 @@ export default function FarmInputsManagement() {
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#076935] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#055028] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus size={17} />
-          Add input
+          Record stock in
         </button>
       </div>
 
@@ -837,7 +911,7 @@ export default function FarmInputsManagement() {
       <Modal
         open={isFormOpen}
         onClose={closeForm}
-        title="Add farm input"
+        title="Record stock in"
         size="lg"
       >
         <form onSubmit={saveInput} className="space-y-5">
@@ -951,7 +1025,7 @@ export default function FarmInputsManagement() {
               className="inline-flex items-center gap-2 rounded-lg bg-[#076935] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#055028] disabled:opacity-60"
             >
               {isSaving && <LoaderCircle className="animate-spin" size={15} />}
-              {isSaving ? "Saving…" : "Add input"}
+              {isSaving ? "Saving…" : "Record stock in"}
             </button>
           </div>
         </form>
@@ -961,25 +1035,95 @@ export default function FarmInputsManagement() {
         open={isAdjustOpen}
         onClose={closeStockAdjustment}
         title={
-          adjustingInput ? `Adjust stock: ${adjustingInput.input_name}` : "Adjust stock"
+          adjustingInput
+            ? `Record stock adjustment: ${adjustingInput.input_name}`
+            : "Record stock adjustment"
         }
-        size="sm"
+        size="md"
       >
         {adjustingInput && (
           <form onSubmit={saveStockAdjustment} className="space-y-5">
-            <p className="text-sm text-gray-600">
-              Enter the corrected stock on hand
-              {adjustingInput.input_unit
-                ? ` in ${adjustingInput.input_unit}`
-                : ""}
-              .
-            </p>
             <label className="block text-xs font-semibold text-gray-700">
-              Current stock on hand
+              Movement reason
+              <select
+                value={adjustmentType}
+                onChange={(event) => {
+                  const type = event.target.value;
+                  if (!isAdjustmentType(type)) return;
+                  setAdjustmentType(type);
+                  setAdjustedStock(
+                    type === "correction"
+                      ? String(currentStock(adjustingInput))
+                      : "",
+                  );
+                  setAdjustmentBatchId("");
+                }}
+                className={inputClass}
+              >
+                <option value="correction">Stock count correction</option>
+                <option value="expired">Expired stock write-off</option>
+                <option value="damaged">Damaged stock write-off</option>
+              </select>
+            </label>
+            <p className="text-sm text-gray-600">
+              {adjustmentType === "correction"
+                ? `Enter the physical stock count${
+                    adjustingInput.input_unit
+                      ? ` in ${adjustingInput.input_unit}`
+                      : ""
+                  }.`
+                : "Write-offs are linked to a batch and reduce its remaining quantity."}
+            </p>
+            
+            {adjustmentType !== "correction" && (
+              <label className="block text-xs font-semibold text-gray-700">
+                Stock batch
+                <select
+                  required
+                  value={adjustmentBatchId}
+                  onChange={(event) => setAdjustmentBatchId(event.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">
+                    {adjustmentType === "expired"
+                      ? "Select an expired batch"
+                      : "Select the damaged batch"}
+                  </option>
+                  {eligibleAdjustmentBatches.map((batch) => (
+                    <option key={batch.id} value={batch.id}>
+                      Batch #{batch.id} ·{" "}
+                      {formatNumber(
+                        parseNumber(batch.remaining_quantity) ?? 0,
+                      )}{" "}
+                      {adjustingInput.input_unit || "units"}
+                      {batch.expiry_date
+                        ? ` · expires ${batch.expiry_date.slice(0, 10)}`
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+                {eligibleAdjustmentBatches.length === 0 && (
+                  <span className="mt-1 block font-normal text-amber-700">
+                    {adjustmentType === "expired"
+                      ? "No expired stock batches have remaining quantity."
+                      : "No stock batches have remaining quantity."}
+                  </span>
+                )}
+              </label>
+            )}
+            <label className="block text-xs font-semibold text-gray-700">
+              {adjustmentType === "correction"
+                ? "Counted stock on hand"
+                : "Quantity to write off"}
               <input
                 type="number"
-                min="0"
-                step="any"
+                min={adjustmentType === "correction" ? "0" : "0.01"}
+                max={
+                  adjustmentType === "correction"
+                    ? undefined
+                    : selectedAdjustmentBatch?.remaining_quantity
+                }
+                step="0.01"
                 required
                 autoFocus
                 value={adjustedStock}
@@ -1002,9 +1146,10 @@ export default function FarmInputsManagement() {
               />
             </label>
             <label className="block text-xs font-semibold text-gray-700">
-              Adjustment notes
+              Reason / notes *
               <textarea
                 rows={3}
+                required
                 value={adjustmentNotes}
                 onChange={(event) => setAdjustmentNotes(event.target.value)}
                 className={inputClass}
@@ -1020,7 +1165,12 @@ export default function FarmInputsManagement() {
               </button>
               <button
                 type="submit"
-                disabled={isAdjusting}
+                disabled={
+                  isAdjusting ||
+                  (adjustmentType !== "correction" &&
+                    (!selectedAdjustmentBatch ||
+                      eligibleAdjustmentBatches.length === 0))
+                }
                 className="inline-flex items-center gap-2 rounded-lg bg-[#076935] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#055028] disabled:opacity-60"
               >
                 {isAdjusting && (
@@ -1091,8 +1241,8 @@ export default function FarmInputsManagement() {
                       <td className="whitespace-nowrap px-3 py-3 text-gray-600">
                         {formatDateTime(movement.created_at)}
                       </td>
-                      <td className="px-3 py-3 font-medium capitalize text-gray-800">
-                        {movement.movement_type}
+                      <td className="px-3 py-3 font-medium text-gray-800">
+                        {movementLabel(movement.movement_type)}
                       </td>
                       <td
                         className={`px-3 py-3 font-semibold ${
@@ -1119,12 +1269,28 @@ export default function FarmInputsManagement() {
                         {movement.employee_name && (
                           <p>{movement.employee_name}</p>
                         )}
+                        {movement.supplier_name && (
+                          <p>Supplier: {movement.supplier_name}</p>
+                        )}
+                        {movement.batch_expiry_date && (
+                          <p>
+                            Batch expiry: {movement.batch_expiry_date.slice(0, 10)}
+                          </p>
+                        )}
+                        {movement.reference_id && (
+                          <p>Usage record #{movement.reference_id}</p>
+                        )}
                         {movement.notes && (
                           <p className="mt-1 whitespace-pre-wrap text-xs">
                             {movement.notes}
                           </p>
                         )}
-                        {!movement.employee_name && !movement.notes && "—"}
+                        {!movement.employee_name &&
+                          !movement.supplier_name &&
+                          !movement.batch_expiry_date &&
+                          !movement.reference_id &&
+                          !movement.notes &&
+                          "—"}
                       </td>
                     </tr>
                   );

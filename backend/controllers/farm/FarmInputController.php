@@ -130,7 +130,9 @@ class FarmInputController extends BaseController
         try {
             $input = $this->stockService->adjust(
                 $id,
-                $data['current_stock'] ?? null,
+                $data['adjustment_type'] ?? null,
+                $data['quantity'] ?? null,
+                $data['batch_id'] ?? null,
                 $data['minimum_stock'] ?? null,
                 $data['notes'] ?? null,
                 $this->getAuthenticatedUserId()

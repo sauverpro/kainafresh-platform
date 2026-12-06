@@ -14,10 +14,14 @@ class FarmInputMovementController extends BaseController
 
         $db = Database::getInstance();
         $statement = $db->prepare(
-            'SELECT `farm_input_movements`.*, `employee_profiles`.`fullname` AS `employee_name`
+            'SELECT `farm_input_movements`.*, `employee_profiles`.`fullname` AS `employee_name`,
+                    `farm_input_batches`.`supplier_name`,
+                    `farm_input_batches`.`expiry_date` AS `batch_expiry_date`
              FROM `farm_input_movements`
              LEFT JOIN `employee_profiles`
                ON `employee_profiles`.`id` = `farm_input_movements`.`employee_id`
+             LEFT JOIN `farm_input_batches`
+               ON `farm_input_batches`.`id` = `farm_input_movements`.`batch_id`
              WHERE `farm_input_movements`.`farm_input_id` = ?
              ORDER BY `farm_input_movements`.`id` DESC'
         );

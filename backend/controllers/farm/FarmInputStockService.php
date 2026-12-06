@@ -146,7 +146,7 @@ class FarmInputStockService
                 $inputId,
                 $batchId,
                 null,
-                'receipt',
+                'stock_in',
                 $quantity,
                 $before,
                 $after,
@@ -168,13 +168,37 @@ class FarmInputStockService
         }
     }
 
-    public function adjust($inputId, $targetStock, $minimumStock, $notes, $createdBy = null)
-    {
+    public function adjust(
+        $inputId,
+        $adjustmentType,
+        $quantity,
+        $batchId,
+        $minimumStock,
+        $notes,
+        $createdBy = null
+    ) {
         $inputId = $this->positiveInteger($inputId, 'Farm input');
-        $targetStock = $this->amount($targetStock, 'Current stock');
+        $validTypes = ['correction', 'expired', 'damaged'];
+        if (!in_array($adjustmentType, $validTypes, true)) {
+            throw new InvalidArgumentException('Choose a valid adjustment reason.');
+        }
         $minimumStock = $this->amount($minimumStock, 'Minimum stock');
         $notes = $this->nullableString($notes);
+        if ($notes === null) {
+            throw new InvalidArgumentException('An adjustment reason is required.');
+        }
         $userId = $this->nullableInteger($createdBy);
+        $batchId = $batchId === null || $batchId === ''
+            ? null
+            : $this->positiveInteger($batchId, 'Stock batch');
+        if ($adjustmentType !== 'correction' && $batchId === null) {
+            throw new InvalidArgumentException('Select the affected stock batch.');
+        }
+        $amount = $this->amount(
+            $quantity,
+            $adjustmentType === 'correction' ? 'Current stock' : 'Quantity to write off',
+            $adjustmentType === 'correction'
+        );
 
         $this->db->begin_transaction();
         try {
@@ -184,6 +208,12 @@ class FarmInputStockService
             }
 
             $before = (float) ($input['current_stock'] ?? 0);
+            $targetStock = $adjustmentType === 'correction'
+                ? $amount
+                : round($before - $amount, 2);
+            if ($targetStock < 0) {
+                throw new InvalidArgumentException('Write-off quantity exceeds available stock.');
+            }
             $delta = round($targetStock - $before, 2);
             if ($delta > 0) {
                 $unitCost = $this->nullableAmount($input['input_cost'] ?? null);
@@ -199,13 +229,13 @@ class FarmInputStockService
                     null,
                     null,
                     $userId,
-                    $notes ?: 'Positive stock adjustment'
+                    $notes ?: 'Positive stock count correction'
                 );
                 $this->insertMovement(
                     $inputId,
                     $batchId,
                     null,
-                    'adjustment',
+                    'correction',
                     $delta,
                     $before,
                     $targetStock,
@@ -217,7 +247,13 @@ class FarmInputStockService
                     $notes
                 );
             } elseif ($delta < 0) {
-                $allocations = $this->removeFromBatches($inputId, abs($delta));
+                $isWriteOff = $adjustmentType !== 'correction';
+                $allocations = $this->removeFromBatches(
+                    $inputId,
+                    abs($delta),
+                    $isWriteOff ? $batchId : null,
+                    $adjustmentType === 'expired'
+                );
                 $balance = $before;
                 foreach ($allocations as $allocation) {
                     $nextBalance = round($balance - $allocation['quantity'], 2);
@@ -226,7 +262,7 @@ class FarmInputStockService
                         $inputId,
                         $allocation['batch_id'],
                         null,
-                        'adjustment',
+                        $isWriteOff ? $adjustmentType : 'correction',
                         -$allocation['quantity'],
                         $balance,
                         $nextBalance,
@@ -319,7 +355,7 @@ class FarmInputStockService
                     $inputId,
                     $allocation['batch_id'],
                     $usageId,
-                    'usage',
+                    'stock_out',
                     -$allocation['quantity'],
                     $balance,
                     $nextBalance,
@@ -357,17 +393,29 @@ class FarmInputStockService
         }
     }
 
-    private function removeFromBatches($inputId, $quantity)
+    private function removeFromBatches($inputId, $quantity, $batchId = null, $expiredOnly = false)
     {
+        $sql = 'SELECT `id`, `remaining_quantity`, `unit_cost`, `input_cost_currency`
+                FROM `farm_input_batches`
+                WHERE `farm_input_id` = ? AND `remaining_quantity` > 0';
+        $types = 'i';
+        $values = [$inputId];
+        if ($batchId !== null) {
+            $sql .= ' AND `id` = ?';
+            $types .= 'i';
+            $values[] = $batchId;
+        }
+        if ($expiredOnly) {
+            $sql .= ' AND `expiry_date` IS NOT NULL AND `expiry_date` < CURDATE()';
+        }
+        $sql .= ' ORDER BY CASE WHEN `expiry_date` IS NULL THEN 1 ELSE 0 END,
+                           `expiry_date` ASC, `id` ASC
+                  FOR UPDATE';
+
         $statement = $this->execute(
-            'SELECT `id`, `remaining_quantity`, `unit_cost`, `input_cost_currency`
-             FROM `farm_input_batches`
-             WHERE `farm_input_id` = ? AND `remaining_quantity` > 0
-             ORDER BY CASE WHEN `expiry_date` IS NULL THEN 1 ELSE 0 END,
-                      `expiry_date` ASC, `id` ASC
-             FOR UPDATE',
-            'i',
-            [$inputId]
+            $sql,
+            $types,
+            $values
         );
         $batches = $statement->get_result();
         $remaining = round($quantity, 2);
@@ -394,9 +442,17 @@ class FarmInputStockService
         }
 
         if ($remaining > 0.00001) {
-            throw new RuntimeException(
-                'Available stock does not match the remaining quantities in its batches.'
-            );
+            if ($batchId !== null) {
+                throw new InvalidArgumentException(
+                    'The selected batch does not have enough available stock.'
+                );
+            }
+            if ($expiredOnly) {
+                throw new InvalidArgumentException(
+                    'Expired batches do not contain enough stock for this write-off.'
+                );
+            }
+            throw new RuntimeException('Available stock does not match the remaining quantities in its batches.');
         }
 
         return $allocations;
