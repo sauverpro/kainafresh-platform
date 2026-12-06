@@ -112,6 +112,19 @@ class FarmInputUsageController extends BaseController
         if (!$existingUsage) {
             $this->jsonResponse(['success' => false, 'message' => 'Input usage not found'], 404);
         }
+        $db = Database::getInstance();
+        $treatmentStatement = $db->prepare(
+            'SELECT `id` FROM `farm_pest_treatments`
+             WHERE `farm_input_usage_id` = ? LIMIT 1'
+        );
+        $treatmentStatement->bind_param('i', $id);
+        $treatmentStatement->execute();
+        if ($treatmentStatement->get_result()->fetch_assoc()) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Usage linked to a pest treatment must be corrected through pest treatment management.'
+            ], 409);
+        }
 
         $data = $this->getRequestData();
         $payload = array_intersect_key($data, array_flip([

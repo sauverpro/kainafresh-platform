@@ -1236,6 +1236,8 @@ Each resource below has authenticated `GET {base}`, `GET {base}/{id}`, `POST {ba
 | Farm equipment | `/api/farm-equipment` |
 | Equipment maintenance | `/api/farm-equipment-maintenances` |
 
+Pest reports must link a crop zone and crop plan belonging to the selected farm. Recording a treatment consumes the selected input quantity from farm stock and creates a linked input-usage ledger record; the dosage unit must match the input unit. Run pending migrations before deploying these changes. Stock-linked treatment and usage records cannot be edited or deleted; correct inventory through a stock adjustment.
+
 ## Database Import Notes
 
 If the schema has changed upstream, drop all existing tables in your local database and import the current SQL dump from the `db/` folder rather than trying to reconcile migrations manually.

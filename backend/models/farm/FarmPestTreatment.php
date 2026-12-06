@@ -8,6 +8,7 @@ class FarmPestTreatment extends Model
 
     protected $fillable = [
         'farm_pest_id',
+        'farm_input_usage_id',
         'treated_by',
         'treatment_used',
         'farm_id',
@@ -26,6 +27,11 @@ class FarmPestTreatment extends Model
     public function pest($treatmentId)
     {
         return $this->belongsTo($treatmentId, 'farm_pest_id', 'farm_pests');
+    }
+
+    public function inputUsage($treatmentId)
+    {
+        return $this->belongsTo($treatmentId, 'farm_input_usage_id', 'farm_input_usage');
     }
 
     public function treatedBy($treatmentId)
