@@ -100,6 +100,7 @@ interface Props {
   type: "harvests" | "usage";
   cropPlans: CropPlanRecord[];
   cropZones: CropZoneRecord[];
+  onHarvestChanged: () => void;
   onClose: () => void;
 }
 
@@ -107,6 +108,14 @@ type EditorType = "harvest" | "usage" | null;
 
 const inputClass =
   "mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[#076935] disabled:cursor-not-allowed disabled:bg-gray-50";
+
+const harvestUnitOptions = ["Kilograms", "Tons", "Bags", "Pieces"];
+const harvestQualityOptions = [
+  "Grade A (Premium)",
+  "Grade B(Good)",
+  "Grade C (Fair)",
+  "Reject",
+];
 
 function todayDate(): string {
   const today = new Date();
@@ -187,6 +196,7 @@ export default function CropPlanRecordsModal({
   type,
   cropPlans,
   cropZones,
+  onHarvestChanged,
   onClose,
 }: Props) {
   const [harvests, setHarvests] = useState<HarvestRecord[]>([]);
@@ -386,6 +396,7 @@ export default function CropPlanRecordsModal({
           ? "Harvest record updated successfully."
           : "Harvest recorded successfully.",
       );
+      onHarvestChanged();
       backToRecords();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -583,7 +594,7 @@ export default function CropPlanRecordsModal({
             </label>
             <label className="block text-xs font-semibold text-gray-700">
               Yield unit
-              <input
+              <select
                 value={harvestForm.yield_unit}
                 onChange={(event) =>
                   setHarvestForm((current) => ({
@@ -592,7 +603,20 @@ export default function CropPlanRecordsModal({
                   }))
                 }
                 className={inputClass}
-              />
+              >
+                <option value="">Select unit...</option>
+                {harvestForm.yield_unit &&
+                  !harvestUnitOptions.includes(harvestForm.yield_unit) && (
+                    <option value={harvestForm.yield_unit}>
+                      {harvestForm.yield_unit} (current)
+                    </option>
+                  )}
+                {harvestUnitOptions.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="block text-xs font-semibold text-gray-700">
               Harvested yield
@@ -612,7 +636,7 @@ export default function CropPlanRecordsModal({
             </label>
             <label className="block text-xs font-semibold text-gray-700">
               Harvest unit
-              <input
+              <select
                 value={harvestForm.harvest_unit}
                 onChange={(event) =>
                   setHarvestForm((current) => ({
@@ -621,7 +645,20 @@ export default function CropPlanRecordsModal({
                   }))
                 }
                 className={inputClass}
-              />
+              >
+                <option value="">Select unit...</option>
+                {harvestForm.harvest_unit &&
+                  !harvestUnitOptions.includes(harvestForm.harvest_unit) && (
+                    <option value={harvestForm.harvest_unit}>
+                      {harvestForm.harvest_unit} (current)
+                    </option>
+                  )}
+                {harvestUnitOptions.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="block text-xs font-semibold text-gray-700">
               Harvested by
@@ -659,8 +696,7 @@ export default function CropPlanRecordsModal({
             </label>
             <label className="block text-xs font-semibold text-gray-700">
               Quality
-              <textarea
-                rows={2}
+              <select
                 value={harvestForm.quality}
                 onChange={(event) =>
                   setHarvestForm((current) => ({
@@ -669,10 +705,23 @@ export default function CropPlanRecordsModal({
                   }))
                 }
                 className={inputClass}
-              />
+              >
+                <option value="">Select quality...</option>
+                {harvestForm.quality &&
+                  !harvestQualityOptions.includes(harvestForm.quality) && (
+                    <option value={harvestForm.quality}>
+                      {harvestForm.quality} (current)
+                    </option>
+                  )}
+                {harvestQualityOptions.map((quality) => (
+                  <option key={quality} value={quality}>
+                    {quality}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="block text-xs font-semibold text-gray-700">
-              Harvest quality
+              Harvest quality notes
               <textarea
                 rows={2}
                 value={harvestForm.harvest_quality}

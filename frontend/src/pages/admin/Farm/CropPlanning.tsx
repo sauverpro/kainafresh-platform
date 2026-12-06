@@ -2,11 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import {
   CalendarDays,
+  ChevronDown,
   ClipboardList,
+  Clock3,
+  CircleCheck,
   LoaderCircle,
   Package,
   Pencil,
   Plus,
+  Scissors,
   Sprout,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -45,6 +49,13 @@ interface CropPlanRecord {
   yield_unit?: string | null;
   season?: string | null;
   year?: number | string | null;
+  status?: string | null;
+}
+
+interface HarvestRecord {
+  id: number | string;
+  crop_plan_id: number | string;
+  harvest_date: string;
   status?: string | null;
 }
 
@@ -105,12 +116,56 @@ function formatDate(value?: string | null): string {
       });
 }
 
+function daysFromToday(value?: string | null): number | null {
+  if (!value) return null;
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((date.getTime() - today.getTime()) / 86_400_000);
+}
+
+function planStatus(plan: CropPlanRecord): string {
+  return (plan.status || "planned")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+}
+
+function statusLabel(status: string): string {
+  if (status === "active" || status === "in_progress") return "In progress";
+  return status.replace(/_/g, " ");
+}
+
+function statusClass(status: string): string {
+  if (status === "completed" || status === "harvested") {
+    return "bg-emerald-50 text-emerald-800 ring-emerald-200";
+  }
+  if (status === "active" || status === "in_progress") {
+    return "bg-[#076935] text-white ring-[#076935]";
+  }
+  if (status === "cancelled") {
+    return "bg-red-50 text-red-700 ring-red-200";
+  }
+  return "bg-gray-100 text-gray-700 ring-gray-200";
+}
+
+function relativeDate(value: string | null | undefined): string | null {
+  const days = daysFromToday(value);
+  if (days == null) return null;
+  if (days === 0) return "Today";
+  if (days > 0) return `In ${days} days`;
+  return `${Math.abs(days)} days ago`;
+}
+
 export default function CropPlanning() {
   usePageTitle("crop-planning", "Crop Planning");
 
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [cropZones, setCropZones] = useState<CropZoneRecord[]>([]);
   const [cropPlans, setCropPlans] = useState<CropPlanRecord[]>([]);
+  const [harvests, setHarvests] = useState<HarvestRecord[]>([]);
   const [form, setForm] = useState<CropPlanForm>(createEmptyForm);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -121,36 +176,59 @@ export default function CropPlanning() {
   );
   const [recordManager, setRecordManager] =
     useState<RecordManagerState | null>(null);
+  const [pendingRecordType, setPendingRecordType] =
+    useState<RecordType | null>(null);
+  const [selectedRecordPlanId, setSelectedRecordPlanId] = useState("");
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [farmResponse, zoneResponse, planResponse] = await Promise.all([
-        apiGet<ApiResponse<FarmRecord[]>>("/api/farms"),
-        apiGet<ApiResponse<CropZoneRecord[]>>("/api/crop-zones"),
-        apiGet<ApiResponse<CropPlanRecord[]>>("/api/crop-plans"),
-      ]);
+      const [farmResponse, zoneResponse, planResponse, harvestResponse] =
+        await Promise.all([
+          apiGet<ApiResponse<FarmRecord[]>>("/api/farms"),
+          apiGet<ApiResponse<CropZoneRecord[]>>("/api/crop-zones"),
+          apiGet<ApiResponse<CropPlanRecord[]>>("/api/crop-plans"),
+          apiGet<ApiResponse<HarvestRecord[]>>("/api/harvests"),
+        ]);
       if (
         !farmResponse.success ||
         !Array.isArray(farmResponse.data) ||
         !zoneResponse.success ||
         !Array.isArray(zoneResponse.data) ||
         !planResponse.success ||
-        !Array.isArray(planResponse.data)
+        !Array.isArray(planResponse.data) ||
+        !harvestResponse.success ||
+        !Array.isArray(harvestResponse.data)
       ) {
-        throw new Error("Farms, crop zones, and crop plans could not be loaded.");
+        throw new Error(
+          "Farms, crop zones, crop plans, and harvests could not be loaded.",
+        );
       }
 
       setFarms(farmResponse.data);
       setCropZones(zoneResponse.data);
       setCropPlans(planResponse.data);
+      setHarvests(harvestResponse.data);
     } catch (error) {
       const message = errorMessage(error);
       setLoadError(message);
       toast.error(message);
     } finally {
       setIsLoading(false);
+    }
+  }, []);
+
+  const refreshHarvests = useCallback(async () => {
+    try {
+      const response =
+        await apiGet<ApiResponse<HarvestRecord[]>>("/api/harvests");
+      if (!response.success || !Array.isArray(response.data)) {
+        throw new Error("Harvest records could not be refreshed.");
+      }
+      setHarvests(response.data);
+    } catch (error) {
+      toast.error(errorMessage(error));
     }
   }, []);
 
@@ -179,6 +257,45 @@ export default function CropPlanning() {
       }),
     [cropPlans, cropZones, farms],
   );
+  const latestHarvestByPlanId = useMemo(() => {
+    const latestByPlanId = new Map<string, HarvestRecord>();
+    for (const harvest of harvests) {
+      const planId = String(harvest.crop_plan_id);
+      const current = latestByPlanId.get(planId);
+      const harvestDate = harvest.harvest_date.slice(0, 10);
+      const currentDate = current?.harvest_date.slice(0, 10) || "";
+      if (
+        !current ||
+        harvestDate > currentDate ||
+        (harvestDate === currentDate && Number(harvest.id) > Number(current.id))
+      ) {
+        latestByPlanId.set(planId, harvest);
+      }
+    }
+    return latestByPlanId;
+  }, [harvests]);
+  const summaryCounts = useMemo(() => {
+    const terminalStatuses = new Set(["completed", "cancelled"]);
+    return {
+      total: plansWithDetails.length,
+      planned: plansWithDetails.filter(
+        (plan) => planStatus(plan) === "planned",
+      ).length,
+      inProgress: plansWithDetails.filter((plan) =>
+        planStatus(plan) === "planned",
+      ).length,
+      harvested: harvests.length,
+      dueHarvest: plansWithDetails.filter((plan) => {
+        const days = daysFromToday(plan.harvest_date);
+        return (
+          days != null &&
+          days >= 0 &&
+          days <= 14 &&
+          !terminalStatuses.has(planStatus(plan))
+        );
+      }).length,
+    };
+  }, [harvests, plansWithDetails]);
 
   const closeModal = () => {
     setIsModalOpen(false);
@@ -224,6 +341,29 @@ export default function CropPlanning() {
       return;
     }
     setRecordManager({ plan, farmId: plan.farm.id, type });
+  };
+
+  const openRecordSelector = (type: RecordType) => {
+    if (plansWithDetails.length === 0) {
+      toast.error("Create a crop plan before recording harvest or input usage.");
+      return;
+    }
+    setSelectedRecordPlanId(String(plansWithDetails[0].id));
+    setPendingRecordType(type);
+  };
+
+  const openSelectedRecordManager = () => {
+    if (!pendingRecordType) return;
+    const selectedPlan = plansWithDetails.find(
+      (plan) => String(plan.id) === selectedRecordPlanId,
+    );
+    if (!selectedPlan) {
+      toast.error("Choose a crop plan.");
+      return;
+    }
+    const type = pendingRecordType;
+    setPendingRecordType(null);
+    openRecordManager(selectedPlan, type);
   };
 
   const saveCropPlan = async (event: FormEvent<HTMLFormElement>) => {
@@ -318,15 +458,6 @@ export default function CropPlanning() {
             Plan crops by farm and the crop zones registered to it.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openNewPlan}
-          disabled={isLoading || farms.length === 0}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#076935] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#055028] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Plus size={17} />
-          Add crop plan
-        </button>
       </header>
 
       {farms.length === 0 && !isLoading && !loadError && (
@@ -357,6 +488,94 @@ export default function CropPlanning() {
           </button>
         </div>
       )}
+
+      <section
+        aria-label="Crop plan summary"
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5"
+      >
+        {[
+          {
+            label: "Total plans",
+            value: summaryCounts.total,
+            icon: CalendarDays,
+            iconClass: "bg-emerald-50 text-[#076935]",
+          },
+          {
+            label: "Planned",
+            value: summaryCounts.planned,
+            icon: Clock3,
+            iconClass: "bg-gray-100 text-gray-600",
+          },
+          {
+            label: "In progress",
+            value: summaryCounts.inProgress,
+            icon: Sprout,
+            iconClass: "bg-[#076935] text-white",
+          },
+          {
+            label: "Harvested",
+            value: summaryCounts.harvested,
+            icon: CircleCheck,
+            iconClass: "bg-emerald-100 text-emerald-800",
+          },
+          {
+            label: "Due harvest",
+            value: summaryCounts.dueHarvest,
+            icon: Scissors,
+            iconClass: "bg-amber-50 text-amber-700",
+          },
+        ].map((card) => (
+          <div
+            key={card.label}
+            title={
+              card.label === "Due harvest"
+                ? "Plans with harvest dates in the next 14 days"
+                : undefined
+            }
+            className="flex min-h-28 items-center justify-between rounded-xl border border-gray-100 bg-white p-4 shadow-sm"
+          >
+            <div>
+              <p className="text-sm font-medium text-gray-500">{card.label}</p>
+              <p className="mt-2 text-2xl font-bold text-gray-900">
+                {isLoading ? "—" : card.value}
+              </p>
+            </div>
+            <span className={`rounded-xl p-3 ${card.iconClass}`}>
+              <card.icon size={23} strokeWidth={1.8} />
+            </span>
+          </div>
+        ))}
+      </section>
+
+      <div className="flex flex-wrap gap-3">
+        <button
+          type="button"
+          onClick={openNewPlan}
+          disabled={isLoading || farms.length === 0}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#076935] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#055028] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Plus size={17} />
+          Create crop plan
+        </button>
+        <button
+          type="button"
+          onClick={() => openRecordSelector("harvests")}
+          disabled={isLoading || plansWithDetails.length === 0}
+          className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#076935] bg-white px-4 py-2.5 text-sm font-semibold text-[#076935] transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Scissors size={17} />
+          Record harvest
+        </button>
+        <button
+          type="button"
+          onClick={() => openRecordSelector("usage")}
+          disabled={isLoading || plansWithDetails.length === 0}
+          className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-[#076935] transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Package size={17} />
+          Record input usage
+        </button>
+      </div>
 
       <section className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-gray-100 p-4">
@@ -389,89 +608,159 @@ export default function CropPlanning() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-sm">
-              <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+            <table className="w-full min-w-[1050px] text-left text-sm">
+              <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Crop</th>
-                  <th className="px-4 py-3 font-semibold">Farm</th>
-                  <th className="px-4 py-3 font-semibold">Crop zone</th>
-                  <th className="px-4 py-3 font-semibold">Planting</th>
-                  <th className="px-4 py-3 font-semibold">Harvest</th>
+                  <th className="px-4 py-3 font-semibold">Crop &amp; variety</th>
+                  <th className="px-4 py-3 font-semibold">Farm &amp; zone</th>
                   <th className="px-4 py-3 font-semibold">Season / year</th>
+                  <th className="px-4 py-3 font-semibold">Planting date</th>
+                  <th className="px-4 py-3 font-semibold">Harvest date</th>
+                  <th className="px-4 py-3 font-semibold">Expected yield</th>
                   <th className="px-4 py-3 font-semibold">Status</th>
                   <th className="px-4 py-3 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {plansWithDetails.map((plan) => (
-                  <tr key={plan.id} className="hover:bg-gray-50/70">
-                    <td className="px-4 py-4">
-                      <p className="font-semibold text-gray-900">
-                        {plan.crop_name}
-                      </p>
-                      {plan.crop_variety && (
+                {plansWithDetails.map((plan) => {
+                  const latestHarvest = latestHarvestByPlanId.get(
+                    String(plan.id),
+                  );
+                  const status = latestHarvest
+                    ? (latestHarvest.status || "harvested")
+                        .trim()
+                        .toLowerCase()
+                        .replace(/[\s-]+/g, "_")
+                    : planStatus(plan);
+                  const harvestDays = daysFromToday(plan.harvest_date);
+                  const harvestRelative =
+                    harvestDays == null
+                      ? null
+                      : status === "cancelled"
+                        ? "Plan cancelled"
+                        : status === "completed"
+                        ? "Harvest complete"
+                        : harvestDays < 0
+                          ? `Overdue by ${Math.abs(harvestDays)} days`
+                          : harvestDays === 0
+                            ? "Due today"
+                            : harvestDays <= 14
+                              ? `Due in ${harvestDays} days`
+                              : relativeDate(plan.harvest_date);
+                  const harvestTextClass =
+                    status === "completed"
+                      ? "font-medium text-emerald-700"
+                      : status === "cancelled"
+                        ? "text-gray-500"
+                        : harvestDays != null && harvestDays < 0
+                          ? "font-medium text-red-600"
+                          : harvestDays != null && harvestDays <= 14
+                            ? "font-medium text-[#076935]"
+                            : "text-gray-500";
+
+                  return (
+                    <tr key={plan.id} className="hover:bg-gray-50/70">
+                      <td className="px-4 py-4">
+                        <p className="font-semibold text-gray-900">
+                          {plan.crop_name}
+                        </p>
                         <p className="mt-1 text-xs text-gray-500">
-                          {plan.crop_variety}
+                          {plan.crop_variety || "Variety not specified"}
                         </p>
-                      )}
-                    </td>
-                    <td className="px-4 py-4 text-gray-700">
-                      {plan.farm?.farm_name || "Farm unavailable"}
-                    </td>
-                    <td className="px-4 py-4 text-gray-700">
-                      {plan.zone?.zone_name || "Zone unavailable"}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-4 text-gray-600">
-                      {formatDate(plan.planting_date)}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-4 text-gray-600">
-                      {formatDate(plan.harvest_date)}
-                    </td>
-                    <td className="px-4 py-4 text-gray-600">
-                      {[plan.season, plan.year].filter(Boolean).join(" · ") || "—"}
-                    </td>
-                    <td className="px-4 py-4">
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold capitalize text-emerald-700">
-                        {plan.status || "planned"}
-                      </span>
-                      {plan.expected_yield != null && (
-                        <p className="mt-2 text-xs text-gray-500">
-                          Expected: {plan.expected_yield}{" "}
-                          {plan.yield_unit || ""}
+                      </td>
+                      <td className="px-4 py-4">
+                        <p className="font-medium text-gray-800">
+                          {plan.farm?.farm_name || "Farm unavailable"}
                         </p>
-                      )}
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEditPlan(plan)}
-                          aria-label={`Edit ${plan.crop_name} plan`}
-                          title="Edit crop plan"
-                          className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50"
+                        <p className="mt-1 text-xs text-gray-500">
+                          {plan.zone?.zone_name || "Zone unavailable"}
+                        </p>
+                      </td>
+                      <td className="px-4 py-4 text-gray-700">
+                        {[plan.season, plan.year].filter(Boolean).join(" · ") || "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-4">
+                        <p className="text-gray-800">
+                          {formatDate(plan.planting_date)}
+                        </p>
+                        <p className="mt-1 text-xs text-gray-500">
+                          {relativeDate(plan.planting_date) || "—"}
+                        </p>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-4">
+                        <p className="text-gray-800">
+                          {formatDate(plan.harvest_date)}
+                        </p>
+                        {harvestRelative && (
+                          <p className={`mt-1 text-xs ${harvestTextClass}`}>
+                            {harvestRelative}
+                          </p>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-4 text-gray-700">
+                        {plan.expected_yield == null
+                          ? "—"
+                          : `${plan.expected_yield} ${plan.yield_unit || ""}`}
+                      </td>
+                      <td className="px-4 py-4">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize ring-1 ring-inset ${statusClass(status)}`}
                         >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openRecordManager(plan, "harvests")}
-                          className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
-                        >
-                          <ClipboardList size={14} />
-                          Harvests
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openRecordManager(plan, "usage")}
-                          className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
-                        >
-                          <Package size={14} />
-                          Input usage
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {statusLabel(status)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 text-right">
+                        <details className="relative inline-block text-left">
+                          <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:border-emerald-300 hover:text-[#076935]">
+                            Actions
+                            <ChevronDown size={14} />
+                          </summary>
+                          <div className="absolute right-0 z-20 mt-2 w-48 rounded-lg border border-gray-100 bg-white p-1 text-left shadow-lg">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.currentTarget
+                                  .closest("details")
+                                  ?.removeAttribute("open");
+                                openEditPlan(plan);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                            >
+                              <Pencil size={15} />
+                              Edit crop plan
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.currentTarget
+                                  .closest("details")
+                                  ?.removeAttribute("open");
+                                openRecordManager(plan, "harvests");
+                              }}
+                              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                            >
+                              <ClipboardList size={15} />
+                              Record harvest
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.currentTarget
+                                  .closest("details")
+                                  ?.removeAttribute("open");
+                                openRecordManager(plan, "usage");
+                              }}
+                              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                            >
+                              <Package size={15} />
+                              Record input usage
+                            </button>
+                          </div>
+                        </details>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -722,6 +1011,53 @@ export default function CropPlanning() {
           </div>
         </form>
       </Modal>
+      <Modal
+        open={pendingRecordType !== null}
+        onClose={() => setPendingRecordType(null)}
+        title={
+          pendingRecordType === "harvests"
+            ? "Choose a crop plan for harvest"
+            : "Choose a crop plan for input usage"
+        }
+        size="sm"
+      >
+        <div className="space-y-4">
+          <label className="block text-xs font-semibold text-gray-700">
+            Crop plan *
+            <select
+              required
+              value={selectedRecordPlanId}
+              onChange={(event) => setSelectedRecordPlanId(event.target.value)}
+              className={inputClass}
+            >
+              {plansWithDetails.map((plan) => (
+                <option key={plan.id} value={plan.id}>
+                  {plan.crop_name} · {plan.farm?.farm_name || "Farm unavailable"}
+                  {plan.season ? ` · ${plan.season}` : ""}
+                  {plan.year ? ` ${plan.year}` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
+            <button
+              type="button"
+              onClick={() => setPendingRecordType(null)}
+              className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={openSelectedRecordManager}
+              disabled={!selectedRecordPlanId}
+              className="rounded-lg bg-[#076935] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#055028] disabled:opacity-50"
+            >
+              Continue
+            </button>
+          </div>
+        </div>
+      </Modal>
       {recordManager && (
         <CropPlanRecordsModal
           plan={recordManager.plan}
@@ -729,6 +1065,7 @@ export default function CropPlanning() {
           type={recordManager.type}
           cropPlans={cropPlans}
           cropZones={cropZones}
+          onHarvestChanged={() => void refreshHarvests()}
           onClose={() => setRecordManager(null)}
         />
       )}

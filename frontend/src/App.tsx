@@ -66,6 +66,12 @@ const CropPlanning = lazy(() => import("./pages/admin/Farm/CropPlanning"));
 const FarmInputsManagement = lazy(
   () => import("./pages/admin/Farm/FarmInputsManagement"),
 );
+const HarvestHistory = lazy(
+  () => import("./pages/admin/Farm/HarvestHistory"),
+);
+const FarmInputUsageHistory = lazy(
+  () => import("./pages/admin/Farm/FarmInputUsageHistory"),
+);
 
 // Customer Portal Pages
 const CustomerLayout = lazy(() => import("./components/layout/CustomerLayout"));
@@ -126,6 +132,8 @@ const routes = sideNavData
       route.path !== "/admin/farm/profile" &&
       route.path !== "/admin/farm/crop-planning" &&
       route.path !== "/admin/farm/inputs" &&
+      route.path !== "/admin/farm/harvest-history" &&
+      route.path !== "/admin/farm/input-usage-history" &&
       route.path !== "/settings" &&
       route.path !== "/notifications" &&
       route.path !== "/admin/users" &&
@@ -209,6 +217,14 @@ function App() {
                 <Route
                   path="/admin/farm/inputs"
                   element={<FarmInputsManagement />}
+                />
+                <Route
+                  path="/admin/farm/harvest-history"
+                  element={<HarvestHistory />}
+                />
+                <Route
+                  path="/admin/farm/input-usage-history"
+                  element={<FarmInputUsageHistory />}
                 />
                 {routes.map((route) => (
                   <Route
