@@ -22,6 +22,7 @@ A minimal, dependency-free PHP API: a small custom router, `mysqli` for the data
   - [HR — Employee Profiles](#hr--employee-profiles)
   - [HR — Trainings](#hr--trainings)
   - [HR — Incidents](#hr--incidents)
+  - [Farm Management](#farm-management)
 - [Database Import Notes](#database-import-notes)
 - [Troubleshooting](#troubleshooting)
 
@@ -1215,6 +1216,25 @@ Content-Type: application/json
 | `500`  | Database insert/update/delete failed                                                         |
 
 Required on create: `emp_id`, `incident_date`, `incident_type`, `severity`, `description`. `location` and `duration_days` are optional. `PUT` accepts a partial body — only the fields sent are changed.
+
+### Farm Management
+
+Each resource below has authenticated `GET {base}`, `GET {base}/{id}`, `POST {base}`, `PUT {base}/{id}`, and `DELETE {base}/{id}` endpoints. Create and update bodies accept the fields defined by the corresponding farm model; relationship IDs are checked against their related records.
+
+| Resource | Endpoint base |
+| -------- | ------------- |
+| Farms | `/api/farms` |
+| Crop zones | `/api/crop-zones` |
+| Water resources | `/api/water-resources` |
+| Crop plans | `/api/crop-plans` |
+| Harvest records | `/api/harvests` |
+| Farm inputs | `/api/farm-inputs` |
+| Input usage | `/api/farm-input-usage` |
+| Pest records | `/api/farm-pests` |
+| Pest treatments | `/api/farm-pest-treatments` |
+| Pest evaluations | `/api/farm-pest-evaluations` |
+| Farm equipment | `/api/farm-equipment` |
+| Equipment maintenance | `/api/farm-equipment-maintenances` |
 
 ## Database Import Notes
 
