@@ -78,6 +78,9 @@ const PestDiseaseManagement = lazy(
 const FarmEquipmentManagement = lazy(
   () => import("./pages/admin/Farm/FarmEquipmentManagement"),
 );
+const FarmFinances = lazy(
+  () => import("./pages/admin/Farm/FarmFinances"),
+);
 
 // Customer Portal Pages
 const CustomerLayout = lazy(() => import("./components/layout/CustomerLayout"));
@@ -142,6 +145,7 @@ const routes = sideNavData
       route.path !== "/admin/farm/input-usage-history" &&
       route.path !== "/admin/farm/pest-disease" &&
       route.path !== "/admin/farm/equipment" &&
+      route.path !== "/admin/farm/finances" &&
       route.path !== "/settings" &&
       route.path !== "/notifications" &&
       route.path !== "/admin/users" &&
@@ -241,6 +245,10 @@ function App() {
                 <Route
                   path="/admin/farm/equipment"
                   element={<FarmEquipmentManagement />}
+                />
+                <Route
+                  path="/admin/farm/finances"
+                  element={<FarmFinances />}
                 />
                 {routes.map((route) => (
                   <Route

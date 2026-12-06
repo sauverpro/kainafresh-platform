@@ -87,6 +87,24 @@ $router->addRoute('POST', '/api/farm-equipment-maintenances', 'FarmEquipmentMain
 $router->addRoute('PUT', '/api/farm-equipment-maintenances/{id}', 'FarmEquipmentMaintenanceController@update', 'auth');
 $router->addRoute('DELETE', '/api/farm-equipment-maintenances/{id}', 'FarmEquipmentMaintenanceController@delete', 'auth');
 
+$router->addRoute('GET', '/api/farm-budgets', 'FarmBudgetController@index', 'auth');
+$router->addRoute('GET', '/api/farm-budgets/{id}', 'FarmBudgetController@show', 'auth');
+$router->addRoute('POST', '/api/farm-budgets', 'FarmBudgetController@store', 'auth');
+$router->addRoute('PUT', '/api/farm-budgets/{id}', 'FarmBudgetController@update', 'auth');
+$router->addRoute('DELETE', '/api/farm-budgets/{id}', 'FarmBudgetController@delete', 'auth');
+
+$router->addRoute('GET', '/api/farm-expenses', 'FarmExpenseController@index', 'auth');
+$router->addRoute('GET', '/api/farm-expenses/{id}', 'FarmExpenseController@show', 'auth');
+$router->addRoute('POST', '/api/farm-expenses', 'FarmExpenseController@store', 'auth');
+$router->addRoute('PUT', '/api/farm-expenses/{id}', 'FarmExpenseController@update', 'auth');
+$router->addRoute('DELETE', '/api/farm-expenses/{id}', 'FarmExpenseController@delete', 'auth');
+
+$router->addRoute('GET', '/api/farm-revenues', 'FarmRevenueController@index', 'auth');
+$router->addRoute('GET', '/api/farm-revenues/{id}', 'FarmRevenueController@show', 'auth');
+$router->addRoute('POST', '/api/farm-revenues', 'FarmRevenueController@store', 'auth');
+$router->addRoute('PUT', '/api/farm-revenues/{id}', 'FarmRevenueController@update', 'auth');
+$router->addRoute('DELETE', '/api/farm-revenues/{id}', 'FarmRevenueController@delete', 'auth');
+
 /*
 |--------------------------------------------------------------------------
 | Pages
