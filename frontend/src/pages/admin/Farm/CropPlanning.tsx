@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { CalendarDays, LoaderCircle, Plus, Sprout } from "lucide-react";
+import {
+  CalendarDays,
+  ClipboardList,
+  LoaderCircle,
+  Package,
+  Pencil,
+  Plus,
+  Sprout,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import Modal from "../../../components/ui/Modal";
-import { apiGet, apiPost } from "../../../api/client";
+import { apiGet, apiPost, apiPut } from "../../../api/client";
 import { usePageTitle } from "../../../hooks/usePageTitle";
+import CropPlanRecordsModal from "./CropPlanRecordsModal";
 
 interface ApiResponse<T> {
   success: boolean;
@@ -51,6 +60,14 @@ interface CropPlanForm {
   season: string;
   year: string;
   status: string;
+}
+
+type RecordType = "harvests" | "usage";
+
+interface RecordManagerState {
+  plan: CropPlanRecord;
+  farmId: number | string;
+  type: RecordType;
 }
 
 const inputClass =
@@ -99,6 +116,11 @@ export default function CropPlanning() {
   const [isSaving, setIsSaving] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [editingPlanId, setEditingPlanId] = useState<number | string | null>(
+    null,
+  );
+  const [recordManager, setRecordManager] =
+    useState<RecordManagerState | null>(null);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -160,7 +182,48 @@ export default function CropPlanning() {
 
   const closeModal = () => {
     setIsModalOpen(false);
+    setEditingPlanId(null);
     setForm(createEmptyForm());
+  };
+
+  const openNewPlan = () => {
+    setEditingPlanId(null);
+    setForm(createEmptyForm());
+    setIsModalOpen(true);
+  };
+
+  const openEditPlan = (plan: (typeof plansWithDetails)[number]) => {
+    if (!plan.farm) {
+      toast.error("The farm associated with this crop plan could not be found.");
+      return;
+    }
+    setEditingPlanId(plan.id);
+    setForm({
+      farm_id: String(plan.farm.id),
+      crop_zone_id: String(plan.crop_zone_id),
+      crop_name: plan.crop_name,
+      crop_variety: plan.crop_variety || "",
+      planting_date: plan.planting_date?.slice(0, 10) || "",
+      harvest_date: plan.harvest_date?.slice(0, 10) || "",
+      expected_yield:
+        plan.expected_yield == null ? "" : String(plan.expected_yield),
+      yield_unit: plan.yield_unit || "",
+      season: plan.season || "",
+      year: plan.year == null ? "" : String(plan.year),
+      status: plan.status || "planned",
+    });
+    setIsModalOpen(true);
+  };
+
+  const openRecordManager = (
+    plan: (typeof plansWithDetails)[number],
+    type: RecordType,
+  ) => {
+    if (!plan.farm) {
+      toast.error("The farm associated with this crop plan could not be found.");
+      return;
+    }
+    setRecordManager({ plan, farmId: plan.farm.id, type });
   };
 
   const saveCropPlan = async (event: FormEvent<HTMLFormElement>) => {
@@ -194,27 +257,45 @@ export default function CropPlanning() {
 
     try {
       setIsSaving(true);
-      const response = await apiPost<ApiResponse<CropPlanRecord>>(
-        "/api/crop-plans",
-        {
-          crop_zone_id: Number(form.crop_zone_id),
-          crop_name: form.crop_name.trim(),
-          crop_variety: form.crop_variety.trim() || null,
-          planting_date: form.planting_date || null,
-          harvest_date: form.harvest_date || null,
-          expected_yield: expectedYield,
-          yield_unit: form.yield_unit.trim() || null,
-          season: form.season.trim() || null,
-          year: form.year.trim() ? Number(form.year) : null,
-          status: form.status,
-        },
-      );
+      const payload = {
+        crop_zone_id: Number(form.crop_zone_id),
+        crop_name: form.crop_name.trim(),
+        crop_variety: form.crop_variety.trim() || null,
+        planting_date: form.planting_date || null,
+        harvest_date: form.harvest_date || null,
+        expected_yield: expectedYield,
+        yield_unit: form.yield_unit.trim() || null,
+        season: form.season.trim() || null,
+        year: form.year.trim() ? Number(form.year) : null,
+        status: form.status,
+      };
+      const response = editingPlanId
+        ? await apiPut<ApiResponse<CropPlanRecord>>(
+            `/api/crop-plans/${editingPlanId}`,
+            payload,
+          )
+        : await apiPost<ApiResponse<CropPlanRecord>>(
+            "/api/crop-plans",
+            payload,
+          );
       if (!response.success || !response.data) {
         throw new Error(response.message || "The crop plan could not be saved.");
       }
 
-      setCropPlans((current) => [response.data!, ...current]);
-      toast.success("Crop plan created successfully.");
+      setCropPlans((current) =>
+        editingPlanId
+          ? current.map((plan) =>
+              String(plan.id) === String(editingPlanId)
+                ? response.data!
+                : plan,
+            )
+          : [response.data!, ...current],
+      );
+      toast.success(
+        editingPlanId
+          ? "Crop plan updated successfully."
+          : "Crop plan created successfully.",
+      );
       closeModal();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -239,10 +320,7 @@ export default function CropPlanning() {
         </div>
         <button
           type="button"
-          onClick={() => {
-            setForm(createEmptyForm());
-            setIsModalOpen(true);
-          }}
+          onClick={openNewPlan}
           disabled={isLoading || farms.length === 0}
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#076935] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#055028] disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -321,6 +399,7 @@ export default function CropPlanning() {
                   <th className="px-4 py-3 font-semibold">Harvest</th>
                   <th className="px-4 py-3 font-semibold">Season / year</th>
                   <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -362,6 +441,35 @@ export default function CropPlanning() {
                         </p>
                       )}
                     </td>
+                    <td className="px-4 py-4">
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditPlan(plan)}
+                          aria-label={`Edit ${plan.crop_name} plan`}
+                          title="Edit crop plan"
+                          className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-50"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openRecordManager(plan, "harvests")}
+                          className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                        >
+                          <ClipboardList size={14} />
+                          Harvests
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openRecordManager(plan, "usage")}
+                          className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                        >
+                          <Package size={14} />
+                          Input usage
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -373,7 +481,7 @@ export default function CropPlanning() {
       <Modal
         open={isModalOpen}
         onClose={closeModal}
-        title="Add crop plan"
+        title={editingPlanId ? "Edit crop plan" : "Add crop plan"}
         size="lg"
       >
         <form onSubmit={saveCropPlan} className="space-y-5">
@@ -605,11 +713,25 @@ export default function CropPlanning() {
               className="inline-flex items-center gap-2 rounded-lg bg-[#076935] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#055028] disabled:opacity-60"
             >
               {isSaving && <LoaderCircle className="animate-spin" size={15} />}
-              {isSaving ? "Saving…" : "Save crop plan"}
+              {isSaving
+                ? "Saving…"
+                : editingPlanId
+                  ? "Save changes"
+                  : "Save crop plan"}
             </button>
           </div>
         </form>
       </Modal>
+      {recordManager && (
+        <CropPlanRecordsModal
+          plan={recordManager.plan}
+          farmId={recordManager.farmId}
+          type={recordManager.type}
+          cropPlans={cropPlans}
+          cropZones={cropZones}
+          onClose={() => setRecordManager(null)}
+        />
+      )}
     </div>
   );
 }

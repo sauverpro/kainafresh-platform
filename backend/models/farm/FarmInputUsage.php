@@ -7,6 +7,7 @@ class FarmInputUsage extends Model
     protected $table = 'farm_input_usage';
 
     protected $fillable = [
+        'crop_plan_id',
         'farm_input_id',
         'employee_id',
         'farm_id',
@@ -20,6 +21,11 @@ class FarmInputUsage extends Model
     public function farmInput($usageId)
     {
         return $this->belongsTo($usageId, 'farm_input_id', 'farm_inputs');
+    }
+
+    public function cropPlan($usageId)
+    {
+        return $this->belongsTo($usageId, 'crop_plan_id', 'crop_plans');
     }
 
     public function employee($usageId)
