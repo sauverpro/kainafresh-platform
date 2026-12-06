@@ -18,6 +18,12 @@ import { toast } from "sonner";
 import { apiGet, apiPost, apiPut } from "../../../api/client";
 import { usePageTitle } from "../../../hooks/usePageTitle";
 import Modal from "../../../components/ui/Modal";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../../components/ui/dropdown-menu";
 
 interface ApiResponse<T> {
   success: boolean;
@@ -1146,38 +1152,45 @@ export default function PestDiseaseManagement() {
                         </span>
                       </td>
                       <td className="px-4 py-4 text-right">
-                        <details className="relative inline-block text-left">
-                          <summary className="flex cursor-pointer list-none items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
-                            Actions
-                            <ChevronDown size={15} />
-                          </summary>
-                          <div className="absolute right-0 z-10 mt-1 w-48 rounded-lg border border-gray-200 bg-white py-1 text-left shadow-lg">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
                             <button
                               type="button"
-                              onClick={() => openEditPestForm(item.pest)}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                              className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                            >
+                              Actions
+                              <ChevronDown size={15} />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            side="bottom"
+                            collisionPadding={8}
+                            className="max-h-[min(60vh,24rem)] w-52 max-w-[calc(100vw-1rem)] overflow-y-auto"
+                          >
+                            <DropdownMenuItem
+                              onSelect={() => openEditPestForm(item.pest)}
+                              className="text-gray-700"
                             >
                               <Pencil size={15} />
                               Edit report
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openTreatmentForm(item.pest)}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => openTreatmentForm(item.pest)}
+                              className="text-gray-700"
                             >
                               <Droplet size={15} />
                               Record treatment
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEvaluationForm(item.pest)}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => openEvaluationForm(item.pest)}
+                              className="text-gray-700"
                             >
                               <ClipboardCheck size={15} />
                               Record evaluation
-                            </button>
-                          </div>
-                        </details>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </td>
                     </tr>
                   );

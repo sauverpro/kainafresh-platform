@@ -16,6 +16,12 @@ import {
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import Modal from "../../../components/ui/Modal";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../../components/ui/dropdown-menu";
 import { apiGet, apiPost, apiPut } from "../../../api/client";
 import { usePageTitle } from "../../../hooks/usePageTitle";
 import CropPlanRecordsModal from "./CropPlanRecordsModal";
@@ -710,53 +716,47 @@ export default function CropPlanning() {
                         </span>
                       </td>
                       <td className="px-4 py-4 text-right">
-                        <details className="relative inline-block text-left">
-                          <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:border-emerald-300 hover:text-[#076935]">
-                            Actions
-                            <ChevronDown size={14} />
-                          </summary>
-                          <div className="absolute right-0 z-20 mt-2 w-48 rounded-lg border border-gray-100 bg-white p-1 text-left shadow-lg">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
                             <button
                               type="button"
-                              onClick={(event) => {
-                                event.currentTarget
-                                  .closest("details")
-                                  ?.removeAttribute("open");
-                                openEditPlan(plan);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                              className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:border-emerald-300 hover:text-[#076935]"
+                            >
+                              Actions
+                              <ChevronDown size={14} />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            side="bottom"
+                            collisionPadding={8}
+                            className="max-h-[min(60vh,24rem)] w-52 max-w-[calc(100vw-1rem)] overflow-y-auto"
+                          >
+                            <DropdownMenuItem
+                              onSelect={() => openEditPlan(plan)}
+                              className="text-gray-700"
                             >
                               <Pencil size={15} />
                               Edit crop plan
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.currentTarget
-                                  .closest("details")
-                                  ?.removeAttribute("open");
-                                openRecordManager(plan, "harvests");
-                              }}
-                              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                openRecordManager(plan, "harvests")
+                              }
+                              className="text-gray-700"
                             >
                               <ClipboardList size={15} />
                               Record harvest
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.currentTarget
-                                  .closest("details")
-                                  ?.removeAttribute("open");
-                                openRecordManager(plan, "usage");
-                              }}
-                              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => openRecordManager(plan, "usage")}
+                              className="text-gray-700"
                             >
                               <Package size={15} />
                               Record input usage
-                            </button>
-                          </div>
-                        </details>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </td>
                     </tr>
                   );

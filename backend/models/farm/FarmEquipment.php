@@ -9,6 +9,7 @@ class FarmEquipment extends Model
     protected $fillable = [
         'farm_id',
         'equipment_name',
+        'equipment_type',
         'equipment_brand',
         'equipment_model',
         'equipment_serial_number',

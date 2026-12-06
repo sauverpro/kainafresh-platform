@@ -1236,6 +1236,8 @@ Each resource below has authenticated `GET {base}`, `GET {base}/{id}`, `POST {ba
 | Farm equipment | `/api/farm-equipment` |
 | Equipment maintenance | `/api/farm-equipment-maintenances` |
 
+Equipment and maintenance records must use the selected farm; maintenance must reference equipment belonging to that same farm. Equipment with maintenance history cannot be moved between farms or deleted. The equipment inventory includes an `equipment_type` field; run its pending migration before deploying the page.
+
 Pest reports must link a crop zone and crop plan belonging to the selected farm. Recording a treatment consumes the selected input quantity from farm stock and creates a linked input-usage ledger record; the dosage unit must match the input unit. Run pending migrations before deploying these changes. Stock-linked treatment and usage records cannot be edited or deleted; correct inventory through a stock adjustment.
 
 ## Database Import Notes
