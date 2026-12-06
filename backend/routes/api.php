@@ -42,7 +42,11 @@ $router->addRoute('PUT', '/api/harvests/{id}', 'HarvestController@update', 'auth
 $router->addRoute('DELETE', '/api/harvests/{id}', 'HarvestController@delete', 'auth');
 
 $router->addRoute('GET', '/api/farm-inputs', 'FarmInputController@index', 'auth');
+$router->addRoute('GET', '/api/farm-input-batches', 'FarmInputBatchController@index', 'auth');
 $router->addRoute('GET', '/api/farm-inputs/{id}', 'FarmInputController@show', 'auth');
+$router->addRoute('GET', '/api/farm-inputs/{id}/movements', 'FarmInputMovementController@index', 'auth');
+$router->addRoute('POST', '/api/farm-inputs/receipts', 'FarmInputController@receive', 'auth');
+$router->addRoute('POST', '/api/farm-inputs/{id}/adjustments', 'FarmInputController@adjust', 'auth');
 $router->addRoute('POST', '/api/farm-inputs', 'FarmInputController@store', 'auth');
 $router->addRoute('PUT', '/api/farm-inputs/{id}', 'FarmInputController@update', 'auth');
 $router->addRoute('DELETE', '/api/farm-inputs/{id}', 'FarmInputController@delete', 'auth');

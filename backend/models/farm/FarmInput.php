@@ -18,6 +18,7 @@ class FarmInput extends Model
         'expiry_date',
         'initial_stock',
         'current_stock',
+        'minimum_stock',
         'input_cost',
         'input_cost_currency',
         'total_cost',

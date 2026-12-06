@@ -6,6 +6,7 @@ class FarmInputUsageController extends BaseController
     private $farmInputModel;
     private $employeeModel;
     private $farmModel;
+    private $stockService;
 
     public function __construct()
     {
@@ -13,6 +14,7 @@ class FarmInputUsageController extends BaseController
         $this->farmInputModel = new FarmInput();
         $this->employeeModel = new EmployeeProfile();
         $this->farmModel = new Farm();
+        $this->stockService = new FarmInputStockService();
     }
 
     /**
@@ -69,9 +71,16 @@ class FarmInputUsageController extends BaseController
             'farm_input_id', 'employee_id', 'farm_id', 'quantity_used',
             'usage_date', 'application_method', 'usage_notes', 'status'
         ]));
-        $usage = $this->usageModel->create($payload);
-        if (!$usage) {
-            $this->jsonResponse(['success' => false, 'message' => 'Failed to create input usage'], 500);
+        try {
+            $usage = $this->stockService->recordUsage(
+                $payload,
+                $this->getAuthenticatedUserId()
+            );
+        } catch (InvalidArgumentException $error) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => $error->getMessage()
+            ], 422);
         }
 
         $this->jsonResponse([
@@ -95,24 +104,17 @@ class FarmInputUsageController extends BaseController
         }
 
         $data = $this->getRequestData();
-        $payload = array_intersect_key($data, array_flip([
-            'farm_input_id', 'employee_id', 'farm_id', 'quantity_used',
-            'usage_date', 'application_method', 'usage_notes', 'status'
-        ]));
-        $references = [
-            'farm_input_id' => [$this->farmInputModel, 'Farm input'],
-            'employee_id' => [$this->employeeModel, 'Employee'],
-            'farm_id' => [$this->farmModel, 'Farm'],
-        ];
-        foreach ($references as $field => [$model, $label]) {
-            if (array_key_exists($field, $payload)) {
-                $referenceId = (int) $payload[$field];
-                if ($referenceId <= 0 || !$model->find($referenceId)) {
-                    $this->jsonResponse(['success' => false, 'message' => $label . ' not found'], 422);
-                }
-                $payload[$field] = $referenceId;
+        foreach (['farm_input_id', 'employee_id', 'farm_id', 'quantity_used', 'usage_date', 'status'] as $immutableField) {
+            if (array_key_exists($immutableField, $data)) {
+                $this->jsonResponse([
+                    'success' => false,
+                    'message' => 'Usage stock movements are immutable; record a correction as a stock adjustment.'
+                ], 422);
             }
         }
+        $payload = array_intersect_key($data, array_flip([
+            'application_method', 'usage_notes'
+        ]));
         if (empty($payload)) {
             $this->jsonResponse(['success' => false, 'message' => 'No data provided for update'], 422);
         }
@@ -139,10 +141,9 @@ class FarmInputUsageController extends BaseController
         if (!$this->usageModel->find($id)) {
             $this->jsonResponse(['success' => false, 'message' => 'Input usage not found'], 404);
         }
-        if (!$this->usageModel->delete($id)) {
-            $this->jsonResponse(['success' => false, 'message' => 'Failed to delete input usage'], 500);
-        }
-
-        $this->jsonResponse(['success' => true, 'message' => 'Input usage deleted successfully']);
+        $this->jsonResponse([
+            'success' => false,
+            'message' => 'Usage stock movements cannot be deleted; record a correction as a stock adjustment.'
+        ], 409);
     }
 }
