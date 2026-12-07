@@ -79,7 +79,7 @@ const FarmEquipmentManagement = lazy(
   () => import("./pages/admin/Farm/FarmEquipmentManagement"),
 );
 const FarmFinances = lazy(
-  () => import("./pages/admin/Farm/FarmFinances"),
+  () => import("./pages/admin/Farm/FarmFinances.tsx"),
 );
 const FarmRiskAssessment = lazy(
   () => import("./pages/admin/Farm/FarmRiskAssessment"),

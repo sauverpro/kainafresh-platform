@@ -384,9 +384,9 @@ export default function Performance() {
 
   const ratingClass = useMemo(
     () => (rating: string) => {
-      if (rating === "Satisfactory") return "bg-[#00B4D8]";
+      if (rating === "Satisfactory") return "bg-[#3F9F77]";
       if (rating === "Excellent") return "bg-[#076935]";
-      if (rating === "Good") return "bg-[#2563EB]";
+      if (rating === "Good") return "bg-[#1D7255]";
       return "bg-amber-500";
     },
     [],
@@ -412,7 +412,7 @@ export default function Performance() {
             type="button"
             onClick={openCreateReview}
             disabled={savingReview}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#00B4D8] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#0096C7] shadow-xs transition disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#076935] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#055028] shadow-xs transition disabled:opacity-60"
           >
             {savingReview ? <Loader2 size={16} className="animate-spin" /> : <TrendingUp size={16} />}
             Add Review
@@ -421,7 +421,7 @@ export default function Performance() {
             type="button"
             onClick={openCreateDisciplinary}
             disabled={savingDisciplinary}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#DC2626] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#B91C1C] shadow-xs transition disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#076935] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#055028] shadow-xs transition disabled:opacity-60"
           >
             {savingDisciplinary ? (
               <Loader2 size={16} className="animate-spin" />
@@ -434,14 +434,14 @@ export default function Performance() {
       </div>
 
       <div className="border-b border-gray-200">
-        <nav className="-mb-px flex gap-6 text-sm font-semibold">
+        <nav className="-mb-px flex flex-wrap gap-2 text-sm font-semibold">
           <button
             type="button"
             onClick={() => setActiveTab("reviews")}
-            className={`pb-3 border-b-2 transition ${
+            className={`rounded-t-lg border-b-2 px-3 py-2 transition ${
               activeTab === "reviews"
-                ? "border-[#00B4D8] text-[#00B4D8] font-bold"
-                : "border-transparent text-gray-500 hover:text-gray-700"
+                ? "border-[#076935] bg-[#076935] text-white font-bold"
+                : "border-transparent bg-[#e9f6ef] text-[#076935] hover:bg-[#cfeadd]"
             }`}
           >
             Performance Reviews ({reviews.length})
@@ -449,10 +449,10 @@ export default function Performance() {
           <button
             type="button"
             onClick={() => setActiveTab("disciplinary")}
-            className={`pb-3 border-b-2 transition ${
+            className={`rounded-t-lg border-b-2 px-3 py-2 transition ${
               activeTab === "disciplinary"
-                ? "border-[#DC2626] text-[#DC2626] font-bold"
-                : "border-transparent text-gray-500 hover:text-gray-700"
+                ? "border-[#076935] bg-[#076935] text-white font-bold"
+                : "border-transparent bg-[#e9f6ef] text-[#076935] hover:bg-[#cfeadd]"
             }`}
           >
             Disciplinary Actions ({disciplinary.length})
@@ -464,7 +464,7 @@ export default function Performance() {
         <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xs">
           {loadingReviews ? (
             <div className="flex items-center justify-center gap-2 px-4 py-16 text-sm text-gray-500">
-              <Loader2 size={20} className="animate-spin text-[#00B4D8]" />
+              <Loader2 size={20} className="animate-spin text-[#076935]" />
               Loading performance reviews…
             </div>
           ) : (
@@ -523,7 +523,7 @@ export default function Performance() {
                               type="button"
                               onClick={() => openEditReview(rev)}
                               disabled={reviewBusy(rev.id)}
-                              className="rounded-lg border border-blue-200 p-1.5 text-blue-600 hover:bg-blue-50 transition disabled:opacity-50"
+                              className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition disabled:opacity-50"
                               title="Edit Review"
                             >
                               {reviewBusy(rev.id) ? (
@@ -536,7 +536,7 @@ export default function Performance() {
                               type="button"
                               onClick={() => setDeleteReviewTarget(rev)}
                               disabled={reviewBusy(rev.id)}
-                              className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 transition disabled:opacity-50"
+                              className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition disabled:opacity-50"
                               title="Delete Review"
                             >
                               <Trash2 size={15} />
@@ -609,7 +609,7 @@ export default function Performance() {
                             type="button"
                             onClick={() => openEditDisciplinary(disc)}
                             disabled={discBusy(disc.id)}
-                            className="rounded-lg border border-blue-200 p-1.5 text-blue-600 hover:bg-blue-50 transition disabled:opacity-50"
+                            className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition disabled:opacity-50"
                             title="Edit Action"
                           >
                             {discBusy(disc.id) ? (
@@ -622,7 +622,7 @@ export default function Performance() {
                             type="button"
                             onClick={() => setDeleteDiscTarget(disc)}
                             disabled={discBusy(disc.id)}
-                            className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 transition disabled:opacity-50"
+                            className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition disabled:opacity-50"
                             title="Delete Action"
                           >
                             <Trash2 size={15} />
@@ -647,7 +647,7 @@ export default function Performance() {
         }}
         size="lg"
         title={
-          <div className="text-white font-bold text-lg bg-[#00B4D8] -m-5 p-4 rounded-t-xl flex items-center gap-2">
+          <div className="text-white font-bold text-lg bg-[#076935] -m-5 p-4 rounded-t-xl flex items-center gap-2">
             <TrendingUp size={20} />{" "}
             {editingReview ? "Edit Performance Review" : "Add Performance Review"}
           </div>
@@ -663,7 +663,7 @@ export default function Performance() {
                 required
                 value={reviewForm.employee_id}
                 onChange={(e) => setReviewForm({ ...reviewForm, employee_id: e.target.value })}
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               >
                 <option value="">Select employee...</option>
                 {employees.map((emp) => (
@@ -683,7 +683,7 @@ export default function Performance() {
                 required
                 value={reviewForm.review_date}
                 onChange={(e) => setReviewForm({ ...reviewForm, review_date: e.target.value })}
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               />
             </div>
           </div>
@@ -696,7 +696,7 @@ export default function Performance() {
               <select
                 value={reviewForm.review_period}
                 onChange={(e) => setReviewForm({ ...reviewForm, review_period: e.target.value })}
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               >
                 <option value="Q1 2026">Q1 2026</option>
                 <option value="Q2 2026">Q2 2026</option>
@@ -715,7 +715,7 @@ export default function Performance() {
                 required
                 value={reviewForm.reviewer_id}
                 onChange={(e) => setReviewForm({ ...reviewForm, reviewer_id: e.target.value })}
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               >
                 <option value="">Select reviewer...</option>
                 {employees.map((emp) => (
@@ -737,7 +737,7 @@ export default function Performance() {
                 onChange={(e) =>
                   setReviewForm({ ...reviewForm, overall_rating: e.target.value })
                 }
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               >
                 <option value="Satisfactory">Satisfactory</option>
                 <option value="Excellent">Excellent</option>
@@ -756,7 +756,7 @@ export default function Performance() {
                     promotion: e.target.value as "Yes" | "No",
                   })
                 }
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               >
                 <option value="No">No</option>
                 <option value="Yes">Yes</option>
@@ -771,7 +771,7 @@ export default function Performance() {
                 rows={2}
                 value={reviewForm.target_set}
                 onChange={(e) => setReviewForm({ ...reviewForm, target_set: e.target.value })}
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 placeholder="Goals for this review period (optional)"
               />
             </div>
@@ -783,7 +783,7 @@ export default function Performance() {
                 onChange={(e) =>
                   setReviewForm({ ...reviewForm, target_achieved: e.target.value })
                 }
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 placeholder="Outcomes vs targets (optional)"
               />
             </div>
@@ -796,7 +796,7 @@ export default function Performance() {
                 rows={3}
                 value={reviewForm.strengths}
                 onChange={(e) => setReviewForm({ ...reviewForm, strengths: e.target.value })}
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 placeholder="Key strengths demonstrated during the review"
               />
             </div>
@@ -806,7 +806,7 @@ export default function Performance() {
                 rows={3}
                 value={reviewForm.improvement_area}
                 onChange={(e) => setReviewForm({ ...reviewForm, improvement_area: e.target.value })}
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 placeholder="Areas requiring improvement"
               />
             </div>
@@ -819,7 +819,7 @@ export default function Performance() {
                 rows={3}
                 value={reviewForm.recommendation}
                 onChange={(e) => setReviewForm({ ...reviewForm, recommendation: e.target.value })}
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 placeholder="Recommended next steps"
               />
             </div>
@@ -831,7 +831,7 @@ export default function Performance() {
                 step="0.01"
                 value={reviewForm.overtime}
                 onChange={(e) => setReviewForm({ ...reviewForm, overtime: e.target.value })}
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#00B4D8]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               />
             </div>
           </div>
@@ -844,14 +844,14 @@ export default function Performance() {
                 setEditingReview(null);
               }}
               disabled={savingReview || Boolean(editingReview && processingReviewId === editingReview.id)}
-              className="rounded-xl border border-gray-300 bg-gray-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-gray-700 disabled:opacity-60"
+              className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#055028] disabled:opacity-60"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={savingReview || Boolean(editingReview && processingReviewId === editingReview.id)}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#00B4D8] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#0096C7] shadow-sm disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#076935] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#055028] shadow-sm disabled:opacity-60"
             >
               {(savingReview || Boolean(editingReview && processingReviewId === editingReview.id)) && (
                 <Loader2 size={16} className="animate-spin" />
@@ -875,7 +875,7 @@ export default function Performance() {
         }}
         size="lg"
         title={
-          <div className="text-white font-bold text-lg bg-[#DC2626] -m-5 p-4 rounded-t-xl flex items-center gap-2">
+          <div className="text-white font-bold text-lg bg-[#076935] -m-5 p-4 rounded-t-xl flex items-center gap-2">
             <AlertTriangle size={20} />{" "}
             {editingDisciplinary ? "Edit Disciplinary Action" : "Record Disciplinary Action"}
           </div>
@@ -1002,7 +1002,7 @@ export default function Performance() {
                 savingDisciplinary ||
                 Boolean(editingDisciplinary && processingDisciplinaryId === editingDisciplinary.id)
               }
-              className="rounded-xl border border-gray-300 bg-gray-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-gray-700 disabled:opacity-60"
+              className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#055028] disabled:opacity-60"
             >
               Cancel
             </button>
@@ -1012,7 +1012,7 @@ export default function Performance() {
                 savingDisciplinary ||
                 Boolean(editingDisciplinary && processingDisciplinaryId === editingDisciplinary.id)
               }
-              className="inline-flex items-center gap-2 rounded-xl bg-[#DC2626] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#B91C1C] shadow-sm disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#076935] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#055028] shadow-sm disabled:opacity-60"
             >
               {(savingDisciplinary ||
                 Boolean(editingDisciplinary && processingDisciplinaryId === editingDisciplinary.id)) && (
