@@ -45,6 +45,15 @@ class FarmPestEvaluationController extends BaseController
     public function store()
     {
         $data = $this->getRequestData();
+        if (
+            !empty($data['followup_required']) &&
+            empty($data['followup_date'])
+        ) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Follow-up date is required when follow-up monitoring is selected'
+            ], 422);
+        }
         $validation = $this->validateRequired($data, [
             'farm_pest_id', 'evaluated_by', 'farm_id', 'evaluation_date'
         ]);
@@ -63,6 +72,13 @@ class FarmPestEvaluationController extends BaseController
                 $this->jsonResponse(['success' => false, 'message' => $label . ' not found'], 422);
             }
             $data[$field] = $referenceId;
+        }
+        $pest = $this->pestModel->find($data['farm_pest_id']);
+        if ((int) $pest['farm_id'] !== (int) $data['farm_id']) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Pest record does not belong to the selected farm'
+            ], 422);
         }
 
         $payload = array_intersect_key($data, array_flip([
@@ -90,11 +106,24 @@ class FarmPestEvaluationController extends BaseController
         if ($id <= 0) {
             $this->jsonResponse(['success' => false, 'message' => 'Invalid evaluation ID'], 422);
         }
-        if (!$this->evaluationModel->find($id)) {
+        $existingEvaluation = $this->evaluationModel->find($id);
+        if (!$existingEvaluation) {
             $this->jsonResponse(['success' => false, 'message' => 'Pest evaluation not found'], 404);
         }
 
         $data = $this->getRequestData();
+        $followupRequired = array_key_exists('followup_required', $data)
+            ? !empty($data['followup_required'])
+            : !empty($existingEvaluation['followup_required']);
+        $followupDate = $data['followup_date']
+            ?? $existingEvaluation['followup_date']
+            ?? null;
+        if ($followupRequired && empty($followupDate)) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Follow-up date is required when follow-up monitoring is selected'
+            ], 422);
+        }
         $payload = array_intersect_key($data, array_flip([
             'farm_pest_id', 'evaluated_by', 'farm_id', 'evaluation_date',
             'treatment_effectiveness', 'current_pest_severity',
@@ -113,6 +142,15 @@ class FarmPestEvaluationController extends BaseController
                 }
                 $payload[$field] = $referenceId;
             }
+        }
+        $farmId = (int) ($payload['farm_id'] ?? $existingEvaluation['farm_id']);
+        $pestId = (int) ($payload['farm_pest_id'] ?? $existingEvaluation['farm_pest_id']);
+        $pest = $this->pestModel->find($pestId);
+        if (!$pest || (int) $pest['farm_id'] !== $farmId) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Pest record does not belong to the selected farm'
+            ], 422);
         }
         if (empty($payload)) {
             $this->jsonResponse(['success' => false, 'message' => 'No data provided for update'], 422);

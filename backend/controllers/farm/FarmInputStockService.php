@@ -299,9 +299,78 @@ class FarmInputStockService
 
     public function recordUsage($data, $createdBy = null)
     {
+        $this->db->begin_transaction();
+        try {
+            $usage = $this->recordUsageWithinTransaction($data, $createdBy);
+            $this->db->commit();
+            return $usage;
+        } catch (Throwable $error) {
+            $this->db->rollback();
+            throw $error;
+        }
+    }
+
+    public function recordPestTreatment($treatmentData, $cropPlanId, $createdBy = null)
+    {
+        $pestId = $this->positiveInteger(
+            $treatmentData['farm_pest_id'] ?? null,
+            'Pest record'
+        );
+        $cropPlanId = $this->positiveInteger($cropPlanId, 'Crop plan');
+        $dosage = $this->amount(
+            $treatmentData['dosage_used'] ?? null,
+            'Treatment dosage',
+            false
+        );
+        if ($dosage <= 0) {
+            throw new InvalidArgumentException('Treatment dosage must be greater than zero.');
+        }
+        $treatmentNotes = $this->nullableString(
+            $treatmentData['treatment_notes'] ?? null
+        );
+        $usageData = [
+            'crop_plan_id' => $cropPlanId,
+            'farm_input_id' => $treatmentData['treatment_used'] ?? null,
+            'employee_id' => $treatmentData['treated_by'] ?? null,
+            'farm_id' => $treatmentData['farm_id'] ?? null,
+            'quantity_used' => $dosage,
+            'usage_date' => $treatmentData['treatment_date'] ?? null,
+            'application_method' => $treatmentData['application_method'] ?? null,
+            'usage_notes' => 'Pest treatment #' . $pestId .
+                ($treatmentNotes ? ': ' . $treatmentNotes : ''),
+            'status' => 'used',
+        ];
+
+        $this->db->begin_transaction();
+        try {
+            $usage = $this->recordUsageWithinTransaction($usageData, $createdBy);
+            $treatmentData['farm_input_usage_id'] = (int) $usage['id'];
+            $treatment = (new FarmPestTreatment())->create($treatmentData);
+            if (!$treatment) {
+                throw new RuntimeException('Failed to record pest treatment.');
+            }
+
+            $this->db->commit();
+            return $treatment;
+        } catch (Throwable $error) {
+            $this->db->rollback();
+            throw $error;
+        }
+    }
+
+    private function recordUsageWithinTransaction($data, $createdBy = null)
+    {
         $inputId = $this->positiveInteger($data['farm_input_id'] ?? null, 'Farm input');
         $employeeId = $this->positiveInteger($data['employee_id'] ?? null, 'Employee');
         $farmId = $this->positiveInteger($data['farm_id'] ?? null, 'Farm');
+        $cropPlanId = null;
+        if (
+            array_key_exists('crop_plan_id', $data) &&
+            $data['crop_plan_id'] !== null &&
+            $data['crop_plan_id'] !== ''
+        ) {
+            $cropPlanId = $this->positiveInteger($data['crop_plan_id'], 'Crop plan');
+        }
         $quantity = $this->amount($data['quantity_used'] ?? null, 'Quantity used', false);
         $usageDate = $this->dateValue($data['usage_date'] ?? null);
         if (!$usageDate) {
@@ -312,29 +381,313 @@ class FarmInputStockService
         $status = $this->nullableString($data['status'] ?? null) ?: 'used';
         $userId = $this->nullableInteger($createdBy);
 
+        $input = $this->findInputForUpdate($inputId);
+        if (!$input) {
+            throw new InvalidArgumentException('Farm input not found.');
+        }
+        if ((int) $input['farm_id'] !== $farmId) {
+            throw new InvalidArgumentException('Farm input does not belong to the selected farm.');
+        }
+
+        $before = (float) ($input['current_stock'] ?? 0);
+        if ($quantity > $before) {
+            throw new InvalidArgumentException('Quantity used exceeds available stock.');
+        }
+        $allocations = $this->removeFromBatches($inputId, $quantity);
+
+        $usageStatement = $this->execute(
+            'INSERT INTO `farm_input_usage`
+                (`crop_plan_id`, `farm_input_id`, `employee_id`, `farm_id`,
+                 `quantity_used`, `usage_date`,
+                 `application_method`, `usage_notes`, `status`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'iiiidssss',
+            [
+                $cropPlanId,
+                $inputId,
+                $employeeId,
+                $farmId,
+                $quantity,
+                $usageDate,
+                $applicationMethod,
+                $usageNotes,
+                $status,
+            ]
+        );
+        $usageId = (int) $usageStatement->insert_id;
+
+        $balance = $before;
+        foreach ($allocations as $allocation) {
+            $nextBalance = round($balance - $allocation['quantity'], 2);
+            $unitCost = $allocation['unit_cost'];
+            $this->insertMovement(
+                $inputId,
+                $allocation['batch_id'],
+                $usageId,
+                'stock_out',
+                -$allocation['quantity'],
+                $balance,
+                $nextBalance,
+                $unitCost,
+                $unitCost === null
+                    ? null
+                    : round($allocation['quantity'] * $unitCost, 2),
+                $allocation['currency'],
+                $employeeId,
+                $userId,
+                $usageNotes ?: $applicationMethod
+            );
+            $balance = $nextBalance;
+        }
+
+        $this->execute(
+            'UPDATE `farm_inputs`
+             SET `current_stock` = ?, `updated_at` = CURRENT_TIMESTAMP
+             WHERE `id` = ?',
+            'di',
+            [$balance, $inputId]
+        );
+
+        return $this->execute(
+            'SELECT * FROM `farm_input_usage` WHERE `id` = ?',
+            'i',
+            [$usageId]
+        )->get_result()->fetch_assoc();
+    }
+
+    public function updateUsage($usageId, $data, $updatedBy = null)
+    {
+        $usageId = $this->positiveInteger($usageId, 'Input usage');
+        $userId = $this->nullableInteger($updatedBy);
+
         $this->db->begin_transaction();
         try {
-            $input = $this->findInputForUpdate($inputId);
-            if (!$input) {
-                throw new InvalidArgumentException('Farm input not found.');
-            }
-            if ((int) $input['farm_id'] !== $farmId) {
-                throw new InvalidArgumentException('Farm input does not belong to the selected farm.');
+            $usage = $this->execute(
+                'SELECT * FROM `farm_input_usage` WHERE `id` = ? FOR UPDATE',
+                'i',
+                [$usageId]
+            )->get_result()->fetch_assoc();
+            if (!$usage) {
+                throw new InvalidArgumentException('Input usage not found.');
             }
 
-            $before = (float) ($input['current_stock'] ?? 0);
-            if ($quantity > $before) {
-                throw new InvalidArgumentException('Quantity used exceeds available stock.');
+            $inputId = $this->positiveInteger(
+                $data['farm_input_id'] ?? $usage['farm_input_id'],
+                'Farm input'
+            );
+            $employeeId = $this->positiveInteger(
+                $data['employee_id'] ?? $usage['employee_id'],
+                'Employee'
+            );
+            $farmId = $this->positiveInteger(
+                $data['farm_id'] ?? $usage['farm_id'],
+                'Farm'
+            );
+            $cropPlanValue = array_key_exists('crop_plan_id', $data)
+                ? $data['crop_plan_id']
+                : ($usage['crop_plan_id'] ?? null);
+            $cropPlanId = $cropPlanValue === null || $cropPlanValue === ''
+                ? null
+                : $this->positiveInteger($cropPlanValue, 'Crop plan');
+            $quantity = $this->amount(
+                $data['quantity_used'] ?? $usage['quantity_used'],
+                'Quantity used',
+                false
+            );
+            $usageDate = $this->dateValue(
+                $data['usage_date'] ?? $usage['usage_date']
+            );
+            if (!$usageDate) {
+                throw new InvalidArgumentException('Usage date is required.');
             }
-            $allocations = $this->removeFromBatches($inputId, $quantity);
+            $applicationMethod = $this->nullableString(
+                array_key_exists('application_method', $data)
+                    ? $data['application_method']
+                    : $usage['application_method']
+            );
+            $usageNotes = $this->nullableString(
+                array_key_exists('usage_notes', $data)
+                    ? $data['usage_notes']
+                    : $usage['usage_notes']
+            );
+            $status = $this->nullableString(
+                array_key_exists('status', $data) ? $data['status'] : $usage['status']
+            ) ?: 'used';
 
-            $usageStatement = $this->execute(
-                'INSERT INTO `farm_input_usage`
-                    (`farm_input_id`, `employee_id`, `farm_id`, `quantity_used`, `usage_date`,
-                     `application_method`, `usage_notes`, `status`)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                'iiidssss',
+            $oldInputId = (int) $usage['farm_input_id'];
+            $inputIds = array_values(array_unique([$oldInputId, $inputId]));
+            sort($inputIds, SORT_NUMERIC);
+            $lockedInputs = [];
+            foreach ($inputIds as $lockedInputId) {
+                $lockedInput = $this->findInputForUpdate($lockedInputId);
+                if (!$lockedInput) {
+                    throw new InvalidArgumentException('Farm input not found.');
+                }
+                $lockedInputs[$lockedInputId] = $lockedInput;
+            }
+            if ((int) $lockedInputs[$inputId]['farm_id'] !== $farmId) {
+                throw new InvalidArgumentException(
+                    'Farm input does not belong to the selected farm.'
+                );
+            }
+
+            $oldQuantity = (float) $usage['quantity_used'];
+            $requiresReallocation =
+                $oldInputId !== $inputId ||
+                abs($oldQuantity - $quantity) > 0.00001;
+            $balances = [];
+            foreach ($lockedInputs as $lockedInputId => $lockedInput) {
+                $balances[$lockedInputId] = (float) ($lockedInput['current_stock'] ?? 0);
+            }
+            $restorations = [];
+
+            if ($requiresReallocation) {
+                $movementResult = $this->execute(
+                    'SELECT `batch_id`, `quantity_delta`
+                     FROM `farm_input_movements`
+                     WHERE `reference_id` = ?
+                       AND `movement_type` IN (\'stock_out\', \'usage\', \'usage_reversal\')
+                     ORDER BY `id` ASC
+                     FOR UPDATE',
+                    'i',
+                    [$usageId]
+                )->get_result();
+                $netByBatch = [];
+                while ($movement = $movementResult->fetch_assoc()) {
+                    $batchId = (int) $movement['batch_id'];
+                    $netByBatch[$batchId] = ($netByBatch[$batchId] ?? 0) +
+                        (float) $movement['quantity_delta'];
+                }
+
+                foreach ($netByBatch as $batchId => $netQuantity) {
+                    if ($netQuantity < -0.00001) {
+                        $restorations[(int) $batchId] = round(-$netQuantity, 2);
+                    }
+                }
+                if (!$restorations && $requiresReallocation) {
+                    throw new InvalidArgumentException(
+                        'This usage predates the stock ledger and its quantity or input cannot be edited safely.'
+                    );
+                }
+                if ($restorations && (
+                    abs(
+                        array_sum($restorations) - $oldQuantity
+                    ) > 0.01
+                )) {
+                    throw new RuntimeException(
+                        'Usage movement history does not match its recorded quantity.'
+                    );
+                }
+
+                ksort($restorations, SORT_NUMERIC);
+                foreach ($restorations as $batchId => $restoreQuantity) {
+                    $batch = $this->execute(
+                        'SELECT `farm_input_id`, `received_quantity`, `remaining_quantity`,
+                                `unit_cost`, `input_cost_currency`
+                         FROM `farm_input_batches`
+                         WHERE `id` = ?
+                         FOR UPDATE',
+                        'i',
+                        [$batchId]
+                    )->get_result()->fetch_assoc();
+                    if (!$batch || (int) $batch['farm_input_id'] !== $oldInputId) {
+                        throw new RuntimeException(
+                            'Usage history references an invalid stock batch.'
+                        );
+                    }
+
+                    $remaining = round(
+                        (float) $batch['remaining_quantity'] + $restoreQuantity,
+                        2
+                    );
+                    if ($remaining > (float) $batch['received_quantity'] + 0.01) {
+                        throw new RuntimeException(
+                            'Restoring this usage would exceed its batch quantity.'
+                        );
+                    }
+                    $this->execute(
+                        'UPDATE `farm_input_batches`
+                         SET `remaining_quantity` = ?
+                         WHERE `id` = ?',
+                        'di',
+                        [$remaining, $batchId]
+                    );
+
+                    $before = $balances[$oldInputId];
+                    $after = round($before + $restoreQuantity, 2);
+                    $unitCost = $this->nullableAmount($batch['unit_cost']);
+                    $this->insertMovement(
+                        $oldInputId,
+                        $batchId,
+                        $usageId,
+                        'usage_reversal',
+                        $restoreQuantity,
+                        $before,
+                        $after,
+                        $unitCost,
+                        $unitCost === null
+                            ? null
+                            : round($restoreQuantity * $unitCost, 2),
+                        $batch['input_cost_currency'],
+                        (int) $usage['employee_id'],
+                        $userId,
+                        'Reversal for edited input usage'
+                    );
+                    $balances[$oldInputId] = $after;
+                }
+            }
+
+            if ($requiresReallocation && $restorations) {
+                if ($quantity > $balances[$inputId]) {
+                    throw new InvalidArgumentException(
+                        'Quantity used exceeds available stock.'
+                    );
+                }
+                $allocations = $this->removeFromBatches($inputId, $quantity);
+                foreach ($allocations as $allocation) {
+                    $before = $balances[$inputId];
+                    $after = round($before - $allocation['quantity'], 2);
+                    $unitCost = $allocation['unit_cost'];
+                    $this->insertMovement(
+                        $inputId,
+                        $allocation['batch_id'],
+                        $usageId,
+                        'stock_out',
+                        -$allocation['quantity'],
+                        $before,
+                        $after,
+                        $unitCost,
+                        $unitCost === null
+                            ? null
+                            : round($allocation['quantity'] * $unitCost, 2),
+                        $allocation['currency'],
+                        $employeeId,
+                        $userId,
+                        $usageNotes ?: $applicationMethod
+                    );
+                    $balances[$inputId] = $after;
+                }
+
+                foreach ($balances as $affectedInputId => $balance) {
+                    $this->execute(
+                        'UPDATE `farm_inputs`
+                         SET `current_stock` = ?, `updated_at` = CURRENT_TIMESTAMP
+                         WHERE `id` = ?',
+                        'di',
+                        [$balance, $affectedInputId]
+                    );
+                }
+            }
+
+            $this->execute(
+                'UPDATE `farm_input_usage`
+                 SET `crop_plan_id` = ?, `farm_input_id` = ?, `employee_id` = ?,
+                     `farm_id` = ?, `quantity_used` = ?, `usage_date` = ?,
+                     `application_method` = ?, `usage_notes` = ?, `status` = ?
+                 WHERE `id` = ?',
+                'iiiidssssi',
                 [
+                    $cropPlanId,
                     $inputId,
                     $employeeId,
                     $farmId,
@@ -343,50 +696,17 @@ class FarmInputStockService
                     $applicationMethod,
                     $usageNotes,
                     $status,
+                    $usageId,
                 ]
             );
-            $usageId = (int) $usageStatement->insert_id;
-
-            $balance = $before;
-            foreach ($allocations as $allocation) {
-                $nextBalance = round($balance - $allocation['quantity'], 2);
-                $unitCost = $allocation['unit_cost'];
-                $this->insertMovement(
-                    $inputId,
-                    $allocation['batch_id'],
-                    $usageId,
-                    'stock_out',
-                    -$allocation['quantity'],
-                    $balance,
-                    $nextBalance,
-                    $unitCost,
-                    $unitCost === null
-                        ? null
-                        : round($allocation['quantity'] * $unitCost, 2),
-                    $allocation['currency'],
-                    $employeeId,
-                    $userId,
-                    $usageNotes ?: $applicationMethod
-                );
-                $balance = $nextBalance;
-            }
-
-            $this->execute(
-                'UPDATE `farm_inputs`
-                 SET `current_stock` = ?, `updated_at` = CURRENT_TIMESTAMP
-                 WHERE `id` = ?',
-                'di',
-                [$balance, $inputId]
-            );
-
-            $usageResult = $this->execute(
+            $updatedUsage = $this->execute(
                 'SELECT * FROM `farm_input_usage` WHERE `id` = ?',
                 'i',
                 [$usageId]
             )->get_result()->fetch_assoc();
 
             $this->db->commit();
-            return $usageResult;
+            return $updatedUsage;
         } catch (Throwable $error) {
             $this->db->rollback();
             throw $error;

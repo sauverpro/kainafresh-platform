@@ -43,7 +43,10 @@ class CropPlanController extends BaseController
     public function store()
     {
         $data = $this->getRequestData();
-        $validation = $this->validateRequired($data, ['crop_zone_id', 'crop_name']);
+        $validation = $this->validateRequired(
+            $data,
+            ['crop_zone_id', 'crop_name', 'season', 'yield_unit']
+        );
         if ($validation) {
             $this->jsonResponse(['success' => false, 'message' => $validation], 422);
         }
@@ -59,8 +62,13 @@ class CropPlanController extends BaseController
         ]));
         $payload['crop_zone_id'] = $cropZoneId;
         $payload['crop_name'] = trim($payload['crop_name']);
-        if ($payload['crop_name'] === '') {
-            $this->jsonResponse(['success' => false, 'message' => 'Crop name is required'], 422);
+        $payload['season'] = trim((string) $payload['season']);
+        $payload['yield_unit'] = trim((string) $payload['yield_unit']);
+        if ($payload['crop_name'] === '' || $payload['season'] === '' || $payload['yield_unit'] === '') {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Crop name, season, and yield unit are required'
+            ], 422);
         }
         $cropPlan = $this->cropPlanModel->create($payload);
 
@@ -84,7 +92,8 @@ class CropPlanController extends BaseController
         if ($id <= 0) {
             $this->jsonResponse(['success' => false, 'message' => 'Invalid crop plan ID'], 422);
         }
-        if (!$this->cropPlanModel->find($id)) {
+        $existingPlan = $this->cropPlanModel->find($id);
+        if (!$existingPlan) {
             $this->jsonResponse(['success' => false, 'message' => 'Crop plan not found'], 404);
         }
 
@@ -96,8 +105,44 @@ class CropPlanController extends BaseController
 
         if (array_key_exists('crop_zone_id', $payload)) {
             $cropZoneId = (int) $payload['crop_zone_id'];
-            if ($cropZoneId <= 0 || !$this->cropZoneModel->find($cropZoneId)) {
+            $newZone = $cropZoneId > 0
+                ? $this->cropZoneModel->find($cropZoneId)
+                : null;
+            if (!$newZone) {
                 $this->jsonResponse(['success' => false, 'message' => 'Crop zone not found'], 422);
+            }
+            $currentZone = $this->cropZoneModel->find(
+                (int) $existingPlan['crop_zone_id']
+            );
+            if (
+                $currentZone &&
+                (int) $currentZone['farm_id'] !== (int) $newZone['farm_id']
+            ) {
+                $db = Database::getInstance();
+                $usageStatement = $db->prepare(
+                    'SELECT `id` FROM `farm_input_usage`
+                     WHERE `crop_plan_id` = ? LIMIT 1'
+                );
+                $usageStatement->bind_param('i', $id);
+                $usageStatement->execute();
+                if ($usageStatement->get_result()->fetch_assoc()) {
+                    $this->jsonResponse([
+                        'success' => false,
+                        'message' => 'A crop plan with input usage cannot be moved to another farm.'
+                    ], 409);
+                }
+                $pestStatement = $db->prepare(
+                    'SELECT `id` FROM `farm_pests`
+                     WHERE `crop_plan_id` = ? LIMIT 1'
+                );
+                $pestStatement->bind_param('i', $id);
+                $pestStatement->execute();
+                if ($pestStatement->get_result()->fetch_assoc()) {
+                    $this->jsonResponse([
+                        'success' => false,
+                        'message' => 'A crop plan with pest records cannot be moved to another farm.'
+                    ], 409);
+                }
             }
             $payload['crop_zone_id'] = $cropZoneId;
         }
@@ -105,6 +150,17 @@ class CropPlanController extends BaseController
             $payload['crop_name'] = trim((string) $payload['crop_name']);
             if ($payload['crop_name'] === '') {
                 $this->jsonResponse(['success' => false, 'message' => 'Crop name cannot be empty'], 422);
+            }
+        }
+        foreach (['season', 'yield_unit'] as $requiredField) {
+            if (array_key_exists($requiredField, $payload)) {
+                $payload[$requiredField] = trim((string) $payload[$requiredField]);
+                if ($payload[$requiredField] === '') {
+                    $this->jsonResponse([
+                        'success' => false,
+                        'message' => ucfirst(str_replace('_', ' ', $requiredField)) . ' cannot be empty'
+                    ], 422);
+                }
             }
         }
         if (empty($payload)) {
@@ -132,6 +188,24 @@ class CropPlanController extends BaseController
         }
         if (!$this->cropPlanModel->find($id)) {
             $this->jsonResponse(['success' => false, 'message' => 'Crop plan not found'], 404);
+        }
+        $db = Database::getInstance();
+        foreach ([
+            ['table' => 'havests', 'message' => 'Crop plans with harvest records cannot be deleted.'],
+            ['table' => 'farm_input_usage', 'message' => 'Crop plans with input usage cannot be deleted.'],
+            ['table' => 'farm_pests', 'message' => 'Crop plans with pest records cannot be deleted.'],
+        ] as $linkedTable) {
+            $statement = $db->prepare(
+                'SELECT `id` FROM `' . $linkedTable['table'] . '` WHERE `crop_plan_id` = ? LIMIT 1'
+            );
+            $statement->bind_param('i', $id);
+            $statement->execute();
+            if ($statement->get_result()->fetch_assoc()) {
+                $this->jsonResponse([
+                    'success' => false,
+                    'message' => $linkedTable['message']
+                ], 409);
+            }
         }
         if (!$this->cropPlanModel->delete($id)) {
             $this->jsonResponse(['success' => false, 'message' => 'Failed to delete crop plan'], 500);

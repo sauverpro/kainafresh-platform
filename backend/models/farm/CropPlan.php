@@ -29,6 +29,11 @@ class CropPlan extends Model
         return $this->hasMany($cropPlanId, 'havests', 'crop_plan_id');
     }
 
+    public function inputUsages($cropPlanId)
+    {
+        return $this->hasMany($cropPlanId, 'farm_input_usage', 'crop_plan_id');
+    }
+
     public function pests($cropPlanId)
     {
         return $this->hasMany($cropPlanId, 'farm_pests', 'crop_plan_id');

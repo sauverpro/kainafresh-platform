@@ -457,7 +457,7 @@ export default function TrainingDevelopment() {
         </div>
         <button
           onClick={() => setIsAddOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#00B4D8] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#0096C7] shadow-xs transition"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#076935] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#055028] shadow-xs transition"
         >
           <Plus size={16} /> Add Training Record
         </button>
@@ -478,10 +478,10 @@ export default function TrainingDevelopment() {
           label="Completed Programs"
           value={`${completedCount}`}
           subtext="Certified employees"
-          icon={<CheckCircle size={22} className="text-blue-600" />}
-          iconBg="bg-blue-50"
+          icon={<CheckCircle size={22} className="text-[#076935]" />}
+          iconBg="bg-[#076935]/10"
           badgeText="Completed"
-          badgeColor="bg-blue-50 text-blue-700 border-blue-200"
+          badgeColor="bg-[#e9f6ef] text-[#076935] border-[#076935]/20"
         />
         <MetricCard
           label="Active & Ongoing"
@@ -513,7 +513,7 @@ export default function TrainingDevelopment() {
           </div>
           <button
             onClick={loadTrainings}
-            className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-bold text-rose-700 hover:bg-rose-100"
+            className="rounded-lg border border-[#076935] bg-[#076935] px-3 py-1.5 font-bold text-white hover:bg-[#055028]"
           >
             Retry
           </button>
@@ -577,7 +577,7 @@ export default function TrainingDevelopment() {
                           trn.status === "Completed"
                             ? "bg-[#076935]"
                             : trn.status === "Ongoing"
-                              ? "bg-[#00B4D8]"
+                              ? "bg-[#076935]"
                               : trn.status === "Planned"
                                 ? "bg-amber-500"
                                 : "bg-rose-500"
@@ -590,21 +590,21 @@ export default function TrainingDevelopment() {
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => setViewingTraining(trn)}
-                          className="rounded-lg border border-gray-200 p-1.5 text-gray-600 hover:bg-gray-50 transition"
+                          className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition"
                           title="View Record"
                         >
                           <Eye size={15} />
                         </button>
                         <button
                           onClick={() => openEditTraining(trn)}
-                          className="rounded-lg border border-blue-200 p-1.5 text-blue-600 hover:bg-blue-50 transition"
+                          className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition"
                           title="Edit Record"
                         >
                           <Pencil size={15} />
                         </button>
                         <button
                           onClick={() => openDeleteModal(trn)}
-                          className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 transition"
+                          className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition"
                           title="Delete Record"
                         >
                           <Trash2 size={15} />
@@ -851,13 +851,13 @@ export default function TrainingDevelopment() {
             <button
               type="button"
               onClick={() => setIsAddOpen(false)}
-              className="rounded-xl border border-gray-300 bg-gray-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-gray-700"
+              className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#055028]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-[#00B4D8] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#0096C7] shadow-sm"
+              className="rounded-xl bg-[#076935] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#055028] shadow-sm"
             >
               Save Record
             </button>
@@ -890,7 +890,7 @@ export default function TrainingDevelopment() {
                   onChange={(e) =>
                     setEditForm({ ...editForm, emp_id: e.target.value })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 >
                   <option value="">Select...</option>
                   {employeeOptions.map((emp) => (
@@ -915,7 +915,7 @@ export default function TrainingDevelopment() {
                       training_name: e.target.value,
                     })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 />
               </div>
             </div>
@@ -933,7 +933,7 @@ export default function TrainingDevelopment() {
                       training_type: e.target.value as any,
                     })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 >
                   <option value="Workshop">Workshop</option>
                   <option value="Online Course">Online Course</option>
@@ -953,7 +953,7 @@ export default function TrainingDevelopment() {
                   onChange={(e) =>
                     setEditForm({ ...editForm, provider: e.target.value })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 />
               </div>
             </div>
@@ -978,7 +978,7 @@ export default function TrainingDevelopment() {
                       duration_days: nextDur,
                     });
                   }}
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 />
               </div>
 
@@ -1001,7 +1001,7 @@ export default function TrainingDevelopment() {
                       duration_days: nextDur,
                     });
                   }}
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 />
               </div>
 
@@ -1016,7 +1016,7 @@ export default function TrainingDevelopment() {
                     editForm.start_date,
                     editForm.end_date,
                   )} Day(s)`}
-                  className="w-full rounded-xl border border-gray-200 bg-gray-50 p-2.5 text-sm font-bold text-[#2563EB] outline-none"
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 p-2.5 text-sm font-bold text-[#076935] outline-none"
                 />
               </div>
             </div>
@@ -1036,7 +1036,7 @@ export default function TrainingDevelopment() {
                       cost: Number(e.target.value),
                     })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 />
               </div>
 
@@ -1053,7 +1053,7 @@ export default function TrainingDevelopment() {
                       certification_ref: e.target.value,
                     })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 />
               </div>
             </div>
@@ -1071,7 +1071,7 @@ export default function TrainingDevelopment() {
                     skills_gained: e.target.value,
                   })
                 }
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               />
             </div>
 
@@ -1087,7 +1087,7 @@ export default function TrainingDevelopment() {
                     status: e.target.value as any,
                   })
                 }
-                className="w-full sm:w-1/2 rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                className="w-full sm:w-1/2 rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               >
                 <option value="Planned">Planned</option>
                 <option value="Ongoing">Ongoing</option>
@@ -1106,7 +1106,7 @@ export default function TrainingDevelopment() {
                 onChange={(e) =>
                   setEditForm({ ...editForm, notes: e.target.value })
                 }
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               />
             </div>
 
@@ -1115,14 +1115,14 @@ export default function TrainingDevelopment() {
                 type="button"
                 onClick={closeEditModal}
                 disabled={savingEdit}
-                className="rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition disabled:opacity-60"
+                className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition disabled:opacity-60"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={savingEdit}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-6 py-2.5 text-sm font-bold text-white hover:bg-blue-700 shadow-sm transition disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#076935] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#055028] shadow-sm transition disabled:opacity-60"
               >
                 {savingEdit ? (
                   <>
@@ -1189,7 +1189,7 @@ export default function TrainingDevelopment() {
                 type="button"
                 onClick={closeDeleteModal}
                 disabled={deleting}
-                className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition disabled:opacity-60"
               >
                 <X size={15} /> Cancel
               </button>
@@ -1197,7 +1197,7 @@ export default function TrainingDevelopment() {
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={deleting}
-                className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-rose-700 shadow-xs transition disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#076935] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#055028] shadow-xs transition disabled:opacity-60"
               >
                 {deleting ? (
                   <>
@@ -1224,7 +1224,7 @@ export default function TrainingDevelopment() {
         size="md"
         title={
           <div className="flex items-center gap-2.5 text-gray-900 font-bold text-lg">
-            <div className="p-2 rounded-xl bg-[#00B4D8]/10 text-[#00B4D8]">
+            <div className="p-2 rounded-xl bg-[#076935]/10 text-[#076935]">
               <Award size={20} />
             </div>
             <span>Training Record Details</span>
@@ -1233,7 +1233,7 @@ export default function TrainingDevelopment() {
       >
         {viewingTraining && (
           <div className="space-y-4 text-sm pt-1">
-            <div className="p-4 bg-gradient-to-r from-cyan-50 to-emerald-50/40 rounded-2xl border border-cyan-200 flex items-center justify-between">
+            <div className="p-4 bg-gradient-to-r from-[#f4faf7] to-emerald-50/40 rounded-2xl border border-[#076935]/20 flex items-center justify-between">
               <div>
                 <p className="text-xs text-gray-500">
                   Record ID · {viewingTraining.id}
@@ -1250,7 +1250,7 @@ export default function TrainingDevelopment() {
                   viewingTraining.status === "Completed"
                     ? "bg-[#076935]"
                     : viewingTraining.status === "Ongoing"
-                      ? "bg-[#00B4D8]"
+                      ? "bg-[#076935]"
                       : viewingTraining.status === "Planned"
                         ? "bg-amber-500"
                         : "bg-rose-500"
@@ -1307,11 +1307,11 @@ export default function TrainingDevelopment() {
             </div>
 
             {viewingTraining.skills_gained && (
-              <div className="p-4 rounded-2xl border border-cyan-200 bg-cyan-50/40 space-y-1">
-                <span className="text-xs font-bold text-cyan-700 block mb-1">
+              <div className="p-4 rounded-2xl border border-[#076935]/20 bg-[#f4faf7] space-y-1">
+                <span className="text-xs font-bold text-[#076935] block mb-1">
                   Skills Gained:
                 </span>
-                <p className="text-xs text-gray-700 leading-relaxed bg-white p-3 rounded-xl border border-cyan-100">
+                <p className="text-xs text-gray-700 leading-relaxed bg-white p-3 rounded-xl border border-[#076935]/10">
                   {viewingTraining.skills_gained}
                 </p>
               </div>
@@ -1332,7 +1332,7 @@ export default function TrainingDevelopment() {
               <button
                 type="button"
                 onClick={() => setViewingTraining(null)}
-                className="rounded-xl border border-gray-300 bg-white px-5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition"
+                className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2 text-xs font-semibold text-white hover:bg-[#055028] transition"
               >
                 Close
               </button>

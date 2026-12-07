@@ -208,6 +208,7 @@ class EmployeeProfileController extends BaseController
         $fields = [
             'fullname', 'emp_number', 'dob', 'gender', 'nid', 'phone', 'email',
             'address', 'dept_id', 'job_title', 'date_hired', 'employment_type',
+            'salary_rwf',
             'emergency_person_name', 'emergency_phone_number', 'supervisor',
             'status', 'probation_end_date', 'probation_status', 'probation_notes',
             'appointment_letter_ref', 'contract_ref', 'contract_end_date',
@@ -229,6 +230,9 @@ class EmployeeProfileController extends BaseController
         if (isset($clean['dept_id'])) {
             $clean['dept_id'] = (int) $clean['dept_id'];
         }
+        if (isset($clean['salary_rwf']) && is_numeric($clean['salary_rwf'])) {
+            $clean['salary_rwf'] = round((float) $clean['salary_rwf'], 2);
+        }
 
         foreach (array_keys($this->allowedValues) as $field) {
             if (isset($clean[$field])) {
@@ -245,6 +249,18 @@ class EmployeeProfileController extends BaseController
      */
     private function validate($data, $excludeId = null)
     {
+        if (
+            array_key_exists('salary_rwf', $data) &&
+            (!is_numeric($data['salary_rwf']) ||
+                !is_finite((float) $data['salary_rwf']) ||
+                (float) $data['salary_rwf'] < 0)
+        ) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Salary must be a valid non-negative amount.',
+            ], 422);
+        }
+
         if (isset($data['email']) && !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
             $this->jsonResponse([
                 'success' => false,

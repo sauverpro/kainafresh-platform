@@ -7,6 +7,9 @@ class FarmPestTreatmentController extends BaseController
     private $employeeModel;
     private $farmInputModel;
     private $farmModel;
+    private $cropPlanModel;
+    private $cropZoneModel;
+    private $stockService;
 
     public function __construct()
     {
@@ -15,6 +18,9 @@ class FarmPestTreatmentController extends BaseController
         $this->employeeModel = new EmployeeProfile();
         $this->farmInputModel = new FarmInput();
         $this->farmModel = new Farm();
+        $this->cropPlanModel = new CropPlan();
+        $this->cropZoneModel = new CropZone();
+        $this->stockService = new FarmInputStockService();
     }
 
     /**
@@ -49,7 +55,7 @@ class FarmPestTreatmentController extends BaseController
         $data = $this->getRequestData();
         $validation = $this->validateRequired($data, [
             'farm_pest_id', 'treated_by', 'treatment_used', 'farm_id',
-            'application_method', 'treatment_date'
+            'application_method', 'treatment_date', 'dosage_used', 'dosage_unit'
         ]);
         if ($validation) {
             $this->jsonResponse(['success' => false, 'message' => $validation], 422);
@@ -68,6 +74,28 @@ class FarmPestTreatmentController extends BaseController
             }
             $data[$field] = $referenceId;
         }
+        $pest = $this->pestModel->find($data['farm_pest_id']);
+        $input = $this->farmInputModel->find($data['treatment_used']);
+        if ((int) $pest['farm_id'] !== (int) $data['farm_id']) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Pest record does not belong to the selected farm'
+            ], 422);
+        }
+        if ((int) $input['farm_id'] !== (int) $data['farm_id']) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Treatment input does not belong to the selected farm'
+            ], 422);
+        }
+        $inputUnit = trim((string) ($input['input_unit'] ?? ''));
+        $dosageUnit = trim((string) $data['dosage_unit']);
+        if ($inputUnit === '' || strcasecmp($inputUnit, $dosageUnit) !== 0) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Treatment dosage unit must match the farm input unit'
+            ], 422);
+        }
 
         $payload = array_intersect_key($data, array_flip([
             'farm_pest_id', 'treated_by', 'treatment_used', 'farm_id',
@@ -75,9 +103,38 @@ class FarmPestTreatmentController extends BaseController
             'dosage_used', 'dosage_unit', 'treatment_effectiveness',
             'treatment_cost', 'weather_conditions', 'next_treatment_date', 'status'
         ]));
-        $treatment = $this->treatmentModel->create($payload);
-        if (!$treatment) {
-            $this->jsonResponse(['success' => false, 'message' => 'Failed to create pest treatment'], 500);
+        if (empty($pest['crop_plan_id'])) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'The pest record must be linked to a crop plan before treatment.'
+            ], 422);
+        }
+        $cropPlan = $this->cropPlanModel->find((int) $pest['crop_plan_id']);
+        $cropZone = $cropPlan
+            ? $this->cropZoneModel->find((int) $cropPlan['crop_zone_id'])
+            : null;
+        if (
+            !$cropPlan ||
+            !$cropZone ||
+            (int) $cropPlan['crop_zone_id'] !== (int) $pest['crop_zone_id'] ||
+            (int) $cropZone['farm_id'] !== (int) $data['farm_id']
+        ) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Pest record must be linked to a crop plan and crop zone on the selected farm.'
+            ], 422);
+        }
+        try {
+            $treatment = $this->stockService->recordPestTreatment(
+                $payload,
+                (int) $pest['crop_plan_id'],
+                $this->getAuthenticatedUserId()
+            );
+        } catch (InvalidArgumentException $error) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => $error->getMessage()
+            ], 422);
         }
         $this->jsonResponse([
             'success' => true,
@@ -95,8 +152,15 @@ class FarmPestTreatmentController extends BaseController
         if ($id <= 0) {
             $this->jsonResponse(['success' => false, 'message' => 'Invalid treatment ID'], 422);
         }
-        if (!$this->treatmentModel->find($id)) {
+        $existingTreatment = $this->treatmentModel->find($id);
+        if (!$existingTreatment) {
             $this->jsonResponse(['success' => false, 'message' => 'Pest treatment not found'], 404);
+        }
+        if (!empty($existingTreatment['farm_input_usage_id'])) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Treatments linked to stock usage cannot be edited; record a correction instead.'
+            ], 409);
         }
 
         $data = $this->getRequestData();
@@ -121,6 +185,37 @@ class FarmPestTreatmentController extends BaseController
                 $payload[$field] = $referenceId;
             }
         }
+        $farmId = (int) ($payload['farm_id'] ?? $existingTreatment['farm_id']);
+        $pestId = (int) ($payload['farm_pest_id'] ?? $existingTreatment['farm_pest_id']);
+        $inputId = (int) ($payload['treatment_used'] ?? $existingTreatment['treatment_used']);
+        $pest = $this->pestModel->find($pestId);
+        $input = $this->farmInputModel->find($inputId);
+        if (!$pest || (int) $pest['farm_id'] !== $farmId) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Pest record does not belong to the selected farm'
+            ], 422);
+        }
+        if (!$input || (int) $input['farm_id'] !== $farmId) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Treatment input does not belong to the selected farm'
+            ], 422);
+        }
+        $dosageUnit = trim((string) (
+            $payload['dosage_unit'] ?? $existingTreatment['dosage_unit'] ?? ''
+        ));
+        $inputUnit = trim((string) ($input['input_unit'] ?? ''));
+        if (
+            $dosageUnit !== '' &&
+            $inputUnit !== '' &&
+            strcasecmp($inputUnit, $dosageUnit) !== 0
+        ) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Treatment dosage unit must match the farm input unit'
+            ], 422);
+        }
         if (empty($payload)) {
             $this->jsonResponse(['success' => false, 'message' => 'No data provided for update'], 422);
         }
@@ -144,8 +239,15 @@ class FarmPestTreatmentController extends BaseController
         if ($id <= 0) {
             $this->jsonResponse(['success' => false, 'message' => 'Invalid treatment ID'], 422);
         }
-        if (!$this->treatmentModel->find($id)) {
+        $treatment = $this->treatmentModel->find($id);
+        if (!$treatment) {
             $this->jsonResponse(['success' => false, 'message' => 'Pest treatment not found'], 404);
+        }
+        if (!empty($treatment['farm_input_usage_id'])) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Treatments linked to stock usage cannot be deleted.'
+            ], 409);
         }
         if (!$this->treatmentModel->delete($id)) {
             $this->jsonResponse(['success' => false, 'message' => 'Failed to delete pest treatment'], 500);

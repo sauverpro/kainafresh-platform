@@ -73,4 +73,29 @@ class Farm extends Model
     {
         return $this->hasMany($farmId, 'farm_equipment_maintenances', 'farm_id');
     }
+
+    public function budgets($farmId)
+    {
+        return $this->hasMany($farmId, 'farm_budgets', 'farm_id');
+    }
+
+    public function expenses($farmId)
+    {
+        return $this->hasMany($farmId, 'farm_expenses', 'farm_id');
+    }
+
+    public function revenues($farmId)
+    {
+        return $this->hasMany($farmId, 'farm_revenues', 'farm_id');
+    }
+
+    public function customers($farmId)
+    {
+        return $this->hasMany($farmId, 'farm_customers', 'farm_id');
+    }
+
+    public function riskAssessments($farmId)
+    {
+        return $this->hasMany($farmId, 'farm_risk_assessments', 'farm_id');
+    }
 }
