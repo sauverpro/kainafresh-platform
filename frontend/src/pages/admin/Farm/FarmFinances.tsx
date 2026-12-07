@@ -4,9 +4,9 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Banknote,
-  ChartNoAxesCombined,
   CirclePlus,
   ClipboardList,
+  Eye,
   LoaderCircle,
   Pencil,
   ReceiptText,
@@ -59,6 +59,8 @@ interface ExpenseRecord {
   id: number | string;
   farm_id: number | string;
   budget_id?: number | string | null;
+  is_emergency?: boolean | number | string;
+  emergency_reason?: string | null;
   employee_id?: number | string | null;
   labor_name?: string | null;
   salary_reference?: number | string | null;
@@ -76,6 +78,7 @@ interface RevenueRecord {
   farm_id: number | string;
   harvest_id?: number | string | null;
   customer_id?: number | string | null;
+  farm_customer_id?: number | string | null;
   revenue_date: string;
   sale_description: string;
   quantity_sold: number | string;
@@ -114,6 +117,14 @@ interface CustomerRecord {
   email?: string | null;
 }
 
+interface FarmCustomerRecord {
+  id: number | string;
+  farm_id: number | string;
+  full_name: string;
+  phone: string;
+  email?: string | null;
+}
+
 interface EmployeeRecord {
   id: number | string;
   fullname: string;
@@ -136,6 +147,8 @@ interface BudgetForm {
 interface ExpenseForm {
   farm_id: string;
   budget_id: string;
+  is_emergency: boolean;
+  emergency_reason: string;
   employee_id: string;
   labor_type: "employee" | "other";
   labor_name: string;
@@ -152,7 +165,10 @@ interface ExpenseForm {
 interface RevenueForm {
   farm_id: string;
   harvest_id: string;
-  customer_id: string;
+  customer_reference: string;
+  new_customer_name: string;
+  new_customer_phone: string;
+  new_customer_email: string;
   revenue_date: string;
   sale_description: string;
   quantity_sold: string;
@@ -197,6 +213,12 @@ function numberValue(value: number | string | null | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function isEmergencyExpense(
+  value: boolean | number | string | null | undefined,
+): boolean {
+  return value === true || value === 1 || value === "1" || value === "true";
+}
+
 function formatRwf(value: number | string | null | undefined): string {
   return `RWF ${new Intl.NumberFormat(undefined, {
     maximumFractionDigits: 0,
@@ -219,6 +241,42 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "The request failed.";
 }
 
+function budgetAllocationForCategory(
+  budget: BudgetRecord,
+  category: string,
+): number {
+  switch (category) {
+    case "Labor":
+      return numberValue(budget.allocated_labor);
+    case "Inputs":
+      return numberValue(budget.allocated_inputs);
+    case "Equipment":
+      return numberValue(budget.allocated_equipment);
+    default:
+      return numberValue(budget.allocated_other);
+  }
+}
+
+function budgetCategorySpent(
+  expenses: ExpenseRecord[],
+  budgetId: number | string,
+  category: string,
+  excludingExpenseId?: number | string | null,
+): number {
+  return expenses
+    .filter(
+      (expense) =>
+        String(expense.budget_id) === String(budgetId) &&
+        (["Utilities", "Other"].includes(category)
+          ? ["Utilities", "Other"].includes(expense.category)
+          : expense.category === category) &&
+        !isEmergencyExpense(expense.is_emergency) &&
+        (excludingExpenseId == null ||
+          String(expense.id) !== String(excludingExpenseId)),
+    )
+    .reduce((total, expense) => total + numberValue(expense.amount), 0);
+}
+
 function createBudgetForm(): BudgetForm {
   return {
     farm_id: "",
@@ -236,6 +294,8 @@ function createExpenseForm(): ExpenseForm {
   return {
     farm_id: "",
     budget_id: "",
+    is_emergency: false,
+    emergency_reason: "",
     employee_id: "",
     labor_type: "employee",
     labor_name: "",
@@ -254,7 +314,10 @@ function createRevenueForm(): RevenueForm {
   return {
     farm_id: "",
     harvest_id: "",
-    customer_id: "",
+    customer_reference: "",
+    new_customer_name: "",
+    new_customer_phone: "",
+    new_customer_email: "",
     revenue_date: todayDate(),
     sale_description: "",
     quantity_sold: "",
@@ -292,6 +355,7 @@ export default function FarmFinances() {
   const [cropPlans, setCropPlans] = useState<CropPlanRecord[]>([]);
   const [cropZones, setCropZones] = useState<CropZoneRecord[]>([]);
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
+  const [farmCustomers, setFarmCustomers] = useState<FarmCustomerRecord[]>([]);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [employeesLoadAttempted, setEmployeesLoadAttempted] = useState(false);
   const [isLoadingEmployees, setIsLoadingEmployees] = useState(false);
@@ -310,6 +374,7 @@ export default function FarmFinances() {
 
   const [activeForm, setActiveForm] = useState<RecordKind | null>(null);
   const [editingId, setEditingId] = useState<number | string | null>(null);
+  const [viewedBudget, setViewedBudget] = useState<BudgetRecord | null>(null);
   const [budgetForm, setBudgetForm] = useState<BudgetForm>(createBudgetForm);
   const [expenseForm, setExpenseForm] =
     useState<ExpenseForm>(createExpenseForm);
@@ -329,6 +394,7 @@ export default function FarmFinances() {
         harvestResponse,
         planResponse,
         zoneResponse,
+        farmCustomerResponse,
       ] = await Promise.all([
         apiGet<ApiResponse<FarmRecord[]>>("/api/farms"),
         apiGet<ApiResponse<BudgetRecord[]>>("/api/farm-budgets"),
@@ -337,6 +403,7 @@ export default function FarmFinances() {
         apiGet<ApiResponse<HarvestRecord[]>>("/api/harvests"),
         apiGet<ApiResponse<CropPlanRecord[]>>("/api/crop-plans"),
         apiGet<ApiResponse<CropZoneRecord[]>>("/api/crop-zones"),
+        apiGet<ApiResponse<FarmCustomerRecord[]>>("/api/farm-customers"),
       ]);
       if (
         !farmResponse.success ||
@@ -352,7 +419,9 @@ export default function FarmFinances() {
         !planResponse.success ||
         !Array.isArray(planResponse.data) ||
         !zoneResponse.success ||
-        !Array.isArray(zoneResponse.data)
+        !Array.isArray(zoneResponse.data) ||
+        !farmCustomerResponse.success ||
+        !Array.isArray(farmCustomerResponse.data)
       ) {
         throw new Error("Farm finance records could not be loaded.");
       }
@@ -364,6 +433,7 @@ export default function FarmFinances() {
       setHarvests(harvestResponse.data);
       setCropPlans(planResponse.data);
       setCropZones(zoneResponse.data);
+      setFarmCustomers(farmCustomerResponse.data);
 
       try {
         const customerResponse =
@@ -445,6 +515,13 @@ export default function FarmFinances() {
     () => new Map(customers.map((customer) => [String(customer.id), customer])),
     [customers],
   );
+  const farmCustomerById = useMemo(
+    () =>
+      new Map(
+        farmCustomers.map((customer) => [String(customer.id), customer]),
+      ),
+    [farmCustomers],
+  );
   const employeeById = useMemo(
     () => new Map(employees.map((employee) => [String(employee.id), employee])),
     [employees],
@@ -502,19 +579,34 @@ export default function FarmFinances() {
       (total, revenue) => total + numberValue(revenue.total_amount),
       0,
     );
-    const totalExpenses = visibleExpenses.reduce(
-      (total, expense) => total + numberValue(expense.amount),
-      0,
-    );
+    const budgetedExpenses = visibleExpenses
+      .filter(
+        (expense) =>
+          Boolean(expense.budget_id) &&
+          !isEmergencyExpense(expense.is_emergency),
+      )
+      .reduce((total, expense) => total + numberValue(expense.amount), 0);
+    const emergencyExpenses = visibleExpenses
+      .filter((expense) => isEmergencyExpense(expense.is_emergency))
+      .reduce((total, expense) => total + numberValue(expense.amount), 0);
+    const unbudgetedExpenses = visibleExpenses
+      .filter(
+        (expense) =>
+          !expense.budget_id &&
+          !isEmergencyExpense(expense.is_emergency),
+      )
+      .reduce((total, expense) => total + numberValue(expense.amount), 0);
     const totalBudget = visibleBudgets.reduce(
       (total, budget) => total + numberValue(budget.total_budget),
       0,
     );
     return {
       totalRevenue,
-      totalExpenses,
-      netProfit: totalRevenue - totalExpenses,
+      budgetedExpenses,
+      emergencyExpenses,
+      unbudgetedExpenses,
       totalBudget,
+      budgetRemaining: totalBudget - budgetedExpenses,
     };
   }, [visibleBudgets, visibleExpenses, visibleRevenues]);
 
@@ -533,8 +625,34 @@ export default function FarmFinances() {
               (total, revenue) => total + numberValue(revenue.total_amount),
               0,
             ),
-          expenses: visibleExpenses
+          budgetedExpenses: visibleExpenses
+            .filter(
+              (expense) =>
+                expense.expense_date.startsWith(monthKey) &&
+                Boolean(expense.budget_id) &&
+                !isEmergencyExpense(expense.is_emergency),
+            )
+            .reduce(
+              (total, expense) => total + numberValue(expense.amount),
+              0,
+            ),
+          emergencyExpenses: visibleExpenses
+            .filter(
+              (expense) =>
+                expense.expense_date.startsWith(monthKey) &&
+                isEmergencyExpense(expense.is_emergency),
+            )
+            .reduce(
+              (total, expense) => total + numberValue(expense.amount),
+              0,
+            ),
+          unbudgetedExpenses: visibleExpenses
             .filter((expense) => expense.expense_date.startsWith(monthKey))
+            .filter(
+              (expense) =>
+                !expense.budget_id &&
+                !isEmergencyExpense(expense.is_emergency),
+            )
             .reduce(
               (total, expense) => total + numberValue(expense.amount),
               0,
@@ -572,15 +690,45 @@ export default function FarmFinances() {
   );
   const budgetsForExpenseFarm = useMemo(
     () =>
-      budgets.filter(
-        (budget) => String(budget.farm_id) === expenseForm.farm_id,
-      ),
-    [budgets, expenseForm.farm_id],
+      budgets
+        .filter(
+          (budget) =>
+            String(budget.farm_id) === expenseForm.farm_id &&
+            String(budget.budget_year) === expenseForm.expense_date.slice(0, 4),
+        )
+        .map((budget) => ({
+          budget,
+          allocated: budgetAllocationForCategory(budget, expenseForm.category),
+          spent: budgetCategorySpent(
+            expenses,
+            budget.id,
+            expenseForm.category,
+            editingId,
+          ),
+        })),
+    [
+      budgets,
+      editingId,
+      expenseForm.category,
+      expenseForm.expense_date,
+      expenseForm.farm_id,
+      expenses,
+    ],
   );
   const revenueTotal =
     numberValue(revenueForm.quantity_sold) *
     numberValue(revenueForm.unit_price);
   const selectedLaborEmployee = employeeById.get(expenseForm.employee_id);
+  const selectedExpenseBudget = budgetsForExpenseFarm.find(
+    ({ budget }) => String(budget.id) === expenseForm.budget_id,
+  );
+  const selectedBudgetRemaining = selectedExpenseBudget
+    ? selectedExpenseBudget.allocated - selectedExpenseBudget.spent
+    : null;
+  const expenseExceedsAllocation =
+    !expenseForm.is_emergency &&
+    selectedBudgetRemaining !== null &&
+    numberValue(expenseForm.amount) > selectedBudgetRemaining;
 
   const closeForm = () => {
     setActiveForm(null);
@@ -623,6 +771,8 @@ export default function FarmFinances() {
     setExpenseForm({
       farm_id: String(expense.farm_id),
       budget_id: expense.budget_id ? String(expense.budget_id) : "",
+      is_emergency: isEmergencyExpense(expense.is_emergency),
+      emergency_reason: expense.emergency_reason || "",
       employee_id: expense.employee_id ? String(expense.employee_id) : "",
       labor_type: expense.employee_id ? "employee" : "other",
       labor_name: expense.labor_name || "",
@@ -644,7 +794,14 @@ export default function FarmFinances() {
     setRevenueForm({
       farm_id: String(revenue.farm_id),
       harvest_id: revenue.harvest_id ? String(revenue.harvest_id) : "",
-      customer_id: revenue.customer_id ? String(revenue.customer_id) : "",
+      customer_reference: revenue.customer_id
+        ? `registered:${revenue.customer_id}`
+        : revenue.farm_customer_id
+          ? `farm:${revenue.farm_customer_id}`
+          : "",
+      new_customer_name: "",
+      new_customer_phone: "",
+      new_customer_email: "",
       revenue_date: revenue.revenue_date.slice(0, 10),
       sale_description: revenue.sale_description,
       quantity_sold: String(revenue.quantity_sold),
@@ -695,12 +852,41 @@ export default function FarmFinances() {
 
   const saveExpense = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (expenseForm.is_emergency) {
+      if (!expenseForm.emergency_reason.trim()) {
+        toast.error("Add a reason for this emergency expense.");
+        return;
+      }
+    } else {
+      if (!expenseForm.budget_id) {
+        toast.error("Select an activity budget for this expense.");
+        return;
+      }
+      const selectedBudget = budgetsForExpenseFarm.find(
+        ({ budget }) => String(budget.id) === expenseForm.budget_id,
+      );
+      if (!selectedBudget) {
+        toast.error("Select a budget for the same farm and expense year.");
+        return;
+      }
+      const remaining =
+        selectedBudget.allocated - selectedBudget.spent;
+      if (numberValue(expenseForm.amount) > remaining) {
+        toast.error(
+          `This expense exceeds the remaining ${expenseForm.category} allocation of ${formatRwf(Math.max(remaining, 0))}.`,
+        );
+        return;
+      }
+    }
+
     setIsSaving(true);
     try {
       const payload = {
         ...expenseForm,
         farm_id: Number(expenseForm.farm_id),
-        budget_id: expenseForm.budget_id
+        budget_id: expenseForm.is_emergency
+          ? null
+          : expenseForm.budget_id
           ? Number(expenseForm.budget_id)
           : null,
         amount: Number(expenseForm.amount),
@@ -737,9 +923,20 @@ export default function FarmFinances() {
         harvest_id: revenueForm.harvest_id
           ? Number(revenueForm.harvest_id)
           : null,
-        customer_id: revenueForm.customer_id
-          ? Number(revenueForm.customer_id)
+        customer_id: revenueForm.customer_reference.startsWith("registered:")
+          ? Number(revenueForm.customer_reference.slice("registered:".length))
           : null,
+        farm_customer_id: revenueForm.customer_reference.startsWith("farm:")
+          ? Number(revenueForm.customer_reference.slice("farm:".length))
+          : null,
+        new_customer:
+          revenueForm.customer_reference === "new"
+            ? {
+                full_name: revenueForm.new_customer_name,
+                phone: revenueForm.new_customer_phone,
+                email: revenueForm.new_customer_email,
+              }
+            : null,
         quantity_sold: Number(revenueForm.quantity_sold),
         unit_price: Number(revenueForm.unit_price),
       };
@@ -797,35 +994,41 @@ export default function FarmFinances() {
 
   const summaryCards = [
     {
-      label: "Total Revenue",
+      label: "Sales Revenue (Gross)",
       value: formatRwf(summary.totalRevenue),
-      detail: "Income generated",
+      detail: "Revenue before expenses",
       icon: ArrowUpRight,
       color: "bg-emerald-50 text-emerald-800",
       accent: "border-l-4 border-l-emerald-500",
     },
     {
-      label: "Total Expenses",
-      value: formatRwf(summary.totalExpenses),
-      detail: "Money spent",
+      label: "Budgeted Spending",
+      value: formatRwf(summary.budgetedExpenses),
+      detail: "Charged against activity budgets",
       icon: ArrowDownRight,
       color: "bg-amber-50 text-amber-800",
       accent: "border-l-4 border-l-amber-500",
     },
     {
-      label: "Net Profit",
-      value: formatRwf(summary.netProfit),
-      detail: summary.totalRevenue
-        ? `${((summary.netProfit / summary.totalRevenue) * 100).toFixed(1)}% margin`
-        : "No revenue recorded",
-      icon: ChartNoAxesCombined,
-      color: "bg-sky-50 text-sky-800",
-      accent: "border-l-4 border-l-sky-500",
+      label: "Emergency Expenses",
+      value: formatRwf(summary.emergencyExpenses),
+      detail: "Tracked outside allocated budgets",
+      icon: ReceiptText,
+      color: "bg-rose-50 text-rose-800",
+      accent: "border-l-4 border-l-rose-500",
     },
     {
-      label: "Total Budget",
-      value: formatRwf(summary.totalBudget),
-      detail: "Allocated funds",
+      label: "Unbudgeted Expenses",
+      value: formatRwf(summary.unbudgetedExpenses),
+      detail: "Older records without budget links",
+      icon: ClipboardList,
+      color: "bg-gray-100 text-gray-700",
+      accent: "border-l-4 border-l-gray-400",
+    },
+    {
+      label: "Budget Remaining",
+      value: formatRwf(summary.budgetRemaining),
+      detail: "Total budget less budgeted spending",
       icon: Wallet,
       color: "bg-gray-100 text-gray-700",
       accent: "border-l-4 border-l-[#076935]",
@@ -843,9 +1046,35 @@ export default function FarmFinances() {
       .filter(
         (expense) =>
           String(expense.budget_id) === String(budgetId) &&
-          expense.expense_date.slice(0, 4) === selectedYear,
+          expense.expense_date.slice(0, 4) === selectedYear &&
+          !isEmergencyExpense(expense.is_emergency),
       )
       .reduce((total, expense) => total + numberValue(expense.amount), 0);
+
+  const budgetAllocationSections = viewedBudget
+    ? [
+        {
+          label: "Labor",
+          allocated: numberValue(viewedBudget.allocated_labor),
+          spent: budgetCategorySpent(expenses, viewedBudget.id, "Labor"),
+        },
+        {
+          label: "Inputs",
+          allocated: numberValue(viewedBudget.allocated_inputs),
+          spent: budgetCategorySpent(expenses, viewedBudget.id, "Inputs"),
+        },
+        {
+          label: "Equipment",
+          allocated: numberValue(viewedBudget.allocated_equipment),
+          spent: budgetCategorySpent(expenses, viewedBudget.id, "Equipment"),
+        },
+        {
+          label: "Other / Utilities",
+          allocated: numberValue(viewedBudget.allocated_other),
+          spent: budgetCategorySpent(expenses, viewedBudget.id, "Other"),
+        },
+      ]
+    : [];
 
   const farmOptions = farms.map((farm) => (
     <option key={farm.id} value={String(farm.id)}>
@@ -929,7 +1158,7 @@ export default function FarmFinances() {
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-5">
         {summaryCards.map((card) => {
           const Icon = card.icon;
           return (
@@ -991,7 +1220,7 @@ export default function FarmFinances() {
                 Monthly Financial Trends
               </h2>
               <p className="mt-1 text-sm text-gray-500">
-                Revenue compared with expenses in {selectedYear}.
+                Gross sales and spending by funding source in {selectedYear}.
               </p>
             </div>
             <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-[#076935]">
@@ -1030,10 +1259,26 @@ export default function FarmFinances() {
                 />
                 <Line
                   type="monotone"
-                  dataKey="expenses"
-                  name="Expenses"
+                  dataKey="budgetedExpenses"
+                  name="Budgeted spending"
                   stroke="#f59e0b"
                   strokeWidth={3}
+                  dot={{ r: 3 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="emergencyExpenses"
+                  name="Emergency spending"
+                  stroke="#e11d48"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="unbudgetedExpenses"
+                  name="Unbudgeted (legacy)"
+                  stroke="#6b7280"
+                  strokeWidth={2}
                   dot={{ r: 3 }}
                 />
               </LineChart>
@@ -1233,6 +1478,14 @@ export default function FarmFinances() {
                           <div className="inline-flex gap-1">
                             <button
                               type="button"
+                              onClick={() => setViewedBudget(budget)}
+                              aria-label={`View allocations for ${budget.budget_name}`}
+                              className="rounded-lg p-2 text-gray-500 hover:bg-emerald-50 hover:text-[#076935]"
+                            >
+                              <Eye size={16} />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openBudgetEdit(budget)}
                               aria-label="Edit budget"
                               className="rounded-lg p-2 text-gray-500 hover:bg-emerald-50 hover:text-[#076935]"
@@ -1324,10 +1577,19 @@ export default function FarmFinances() {
                         </p>
                       </td>
                       <td className="px-4 py-4 text-gray-700">
-                        {expense.budget_id
+                        {isEmergencyExpense(expense.is_emergency) ? (
+                          <>
+                            <p className="font-medium text-amber-800">
+                              Emergency expense
+                            </p>
+                            <p className="mt-1 text-xs text-gray-500">
+                              {expense.emergency_reason || "No reason recorded"}
+                            </p>
+                          </>
+                        ) : expense.budget_id
                           ? budgetById.get(String(expense.budget_id))
                               ?.budget_name || "Budget unavailable"
-                          : "—"}
+                          : "No budget"}
                       </td>
                       <td className="px-4 py-4 text-gray-700">
                         {expense.payment_method}
@@ -1398,6 +1660,9 @@ export default function FarmFinances() {
                   const customer = revenue.customer_id
                     ? customerById.get(String(revenue.customer_id))
                     : null;
+                  const farmCustomer = revenue.farm_customer_id
+                    ? farmCustomerById.get(String(revenue.farm_customer_id))
+                    : null;
                   return (
                     <tr key={revenue.id} className="hover:bg-gray-50/70">
                       <td className="whitespace-nowrap px-4 py-4 text-gray-700">
@@ -1418,7 +1683,7 @@ export default function FarmFinances() {
                         <p className="mt-1 text-xs text-gray-500">
                           {customer
                             ? `${customer.first_name} ${customer.last_name}`
-                            : "No customer"}
+                            : farmCustomer?.full_name || "No customer"}
                         </p>
                       </td>
                       <td className="px-4 py-4 text-gray-700">
@@ -1633,6 +1898,10 @@ export default function FarmFinances() {
                   setExpenseForm((form) => ({
                     ...form,
                     expense_date: event.target.value,
+                    ...(event.target.value.slice(0, 4) !==
+                    form.expense_date.slice(0, 4)
+                      ? { budget_id: "" }
+                      : {}),
                   }))
                 }
                 className={inputClass}
@@ -1647,6 +1916,7 @@ export default function FarmFinances() {
                   setExpenseForm((form) => ({
                     ...form,
                     category,
+                    budget_id: "",
                     ...(category === "Labor"
                       ? {}
                       : {
@@ -1798,6 +2068,13 @@ export default function FarmFinances() {
                 }
                 className={inputClass}
               />
+              {expenseExceedsAllocation && selectedBudgetRemaining !== null && (
+                <p className="mt-1 text-xs font-medium text-red-700" role="alert">
+                  This is above the remaining {expenseForm.category} allocation
+                  of {formatRwf(Math.max(selectedBudgetRemaining, 0))}. Reduce
+                  the amount to continue; budget overruns are blocked.
+                </p>
+              )}
             </Field>
             <Field label="Payment method *">
               <select
@@ -1831,25 +2108,78 @@ export default function FarmFinances() {
                 className={inputClass}
               />
             </Field>
-            <Field label="Related budget">
-              <select
-                value={expenseForm.budget_id}
+            <label className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+              <input
+                type="checkbox"
+                checked={expenseForm.is_emergency}
                 onChange={(event) =>
                   setExpenseForm((form) => ({
                     ...form,
-                    budget_id: event.target.value,
+                    is_emergency: event.target.checked,
+                    budget_id: "",
+                    emergency_reason: event.target.checked
+                      ? form.emergency_reason
+                      : "",
                   }))
                 }
-                className={inputClass}
-              >
-                <option value="">No related budget</option>
-                {budgetsForExpenseFarm.map((budget) => (
-                  <option key={budget.id} value={String(budget.id)}>
-                    {budget.budget_year} · {budget.budget_name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+                className="h-4 w-4 rounded border-amber-300 text-[#076935] focus:ring-[#076935]"
+              />
+              Emergency expense (not charged to an activity budget)
+            </label>
+            {expenseForm.is_emergency ? (
+              <Field label="Emergency reason *">
+                <input
+                  required
+                  value={expenseForm.emergency_reason}
+                  onChange={(event) =>
+                    setExpenseForm((form) => ({
+                      ...form,
+                      emergency_reason: event.target.value,
+                    }))
+                  }
+                  placeholder="Explain why this expense was unplanned"
+                  className={inputClass}
+                />
+              </Field>
+            ) : (
+              <Field label="Activity budget *">
+                <select
+                  required
+                  value={expenseForm.budget_id}
+                  onChange={(event) =>
+                    setExpenseForm((form) => ({
+                      ...form,
+                      budget_id: event.target.value,
+                    }))
+                  }
+                  className={inputClass}
+                >
+                  <option value="">Select a budget…</option>
+                  {budgetsForExpenseFarm.map(
+                    ({ budget, allocated, spent }) => {
+                      const remaining = allocated - spent;
+                      const isSelected =
+                        String(budget.id) === expenseForm.budget_id;
+                      return (
+                        <option
+                          key={budget.id}
+                          value={String(budget.id)}
+                          disabled={remaining <= 0 && !isSelected}
+                        >
+                          {budget.budget_year} · {budget.budget_name} —{" "}
+                          {formatRwf(Math.max(remaining, 0))} remaining of{" "}
+                          {formatRwf(allocated)} ({expenseForm.category})
+                        </option>
+                      );
+                    },
+                  )}
+                </select>
+                <p className="mt-1 text-xs text-gray-500">
+                  Spending is limited to the remaining {expenseForm.category}{" "}
+                  allocation for the selected farm and year.
+                </p>
+              </Field>
+            )}
             <Field label="Receipt number">
               <input
                 value={expenseForm.receipt_number}
@@ -1894,6 +2224,10 @@ export default function FarmFinances() {
                     ...form,
                     farm_id: event.target.value,
                     harvest_id: "",
+                    customer_reference: "",
+                    new_customer_name: "",
+                    new_customer_phone: "",
+                    new_customer_email: "",
                   }))
                 }
                 className={inputClass}
@@ -1949,24 +2283,87 @@ export default function FarmFinances() {
             </Field>
             <Field label="Customer">
               <select
-                value={revenueForm.customer_id}
+                value={revenueForm.customer_reference}
                 onChange={(event) =>
                   setRevenueForm((form) => ({
                     ...form,
-                    customer_id: event.target.value,
+                    customer_reference: event.target.value,
                   }))
                 }
                 className={inputClass}
               >
-                <option value="">Select customer…</option>
-                {customers.map((customer) => (
-                  <option key={customer.id} value={String(customer.id)}>
-                    {customer.first_name} {customer.last_name}
-                    {customer.email ? ` · ${customer.email}` : ""}
-                  </option>
-                ))}
+                <option value="">No customer selected</option>
+                <optgroup label="Registered customers">
+                  {customers.map((customer) => (
+                    <option
+                      key={customer.id}
+                      value={`registered:${customer.id}`}
+                    >
+                      {customer.first_name} {customer.last_name}
+                      {customer.email ? ` · ${customer.email}` : ""}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Farm customers">
+                  {farmCustomers
+                    .filter(
+                      (customer) =>
+                        revenueForm.farm_id &&
+                        String(customer.farm_id) === revenueForm.farm_id,
+                    )
+                    .map((customer) => (
+                      <option key={customer.id} value={`farm:${customer.id}`}>
+                        {customer.full_name} · {customer.phone}
+                      </option>
+                    ))}
+                </optgroup>
+                <option value="new">+ Add a new customer</option>
               </select>
             </Field>
+            {revenueForm.customer_reference === "new" && (
+              <>
+                <Field label="New customer name *">
+                  <input
+                    required
+                    value={revenueForm.new_customer_name}
+                    onChange={(event) =>
+                      setRevenueForm((form) => ({
+                        ...form,
+                        new_customer_name: event.target.value,
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label="New customer phone *">
+                  <input
+                    required
+                    type="tel"
+                    value={revenueForm.new_customer_phone}
+                    onChange={(event) =>
+                      setRevenueForm((form) => ({
+                        ...form,
+                        new_customer_phone: event.target.value,
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label="New customer email (optional)">
+                  <input
+                    type="email"
+                    value={revenueForm.new_customer_email}
+                    onChange={(event) =>
+                      setRevenueForm((form) => ({
+                        ...form,
+                        new_customer_email: event.target.value,
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </Field>
+              </>
+            )}
             <Field label="Sale description *" className="sm:col-span-2">
               <input
                 required
@@ -2058,6 +2455,152 @@ export default function FarmFinances() {
           <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
             Create a farm before adding financial records.
           </p>
+        )}
+      </Modal>
+      <Modal
+        open={viewedBudget !== null}
+        onClose={() => setViewedBudget(null)}
+        title={
+          viewedBudget
+            ? `Budget allocations · ${viewedBudget.budget_name}`
+            : "Budget allocations"
+        }
+        size="lg"
+        footer={
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setViewedBudget(null)}
+              className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              Close
+            </button>
+          </div>
+        }
+      >
+        {viewedBudget && (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 gap-3 rounded-xl bg-emerald-50 p-4 sm:grid-cols-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                  Farm
+                </p>
+                <p className="mt-1 font-semibold text-gray-900">
+                  {farmById.get(String(viewedBudget.farm_id))?.farm_name ||
+                    "Farm unavailable"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                  Budget year
+                </p>
+                <p className="mt-1 font-semibold text-gray-900">
+                  {viewedBudget.budget_year}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                  Total budget
+                </p>
+                <p className="mt-1 font-semibold text-gray-900">
+                  {formatRwf(viewedBudget.total_budget)}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="font-bold text-gray-900">Allocation usage</h3>
+              <p className="mt-1 text-sm text-gray-500">
+                Review spending and remaining funds for each budget section.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {budgetAllocationSections.map((section) => {
+                const remaining = section.allocated - section.spent;
+                const usage =
+                  section.allocated > 0
+                    ? (section.spent / section.allocated) * 100
+                    : 0;
+                const overAllocation = remaining < 0;
+
+                return (
+                  <article
+                    key={section.label}
+                    className="rounded-xl border border-gray-200 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <h4 className="font-semibold text-gray-900">
+                        {section.label}
+                      </h4>
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          overAllocation
+                            ? "bg-red-50 text-red-700"
+                            : "bg-emerald-50 text-emerald-800"
+                        }`}
+                      >
+                        {overAllocation ? "Over allocation" : "Within allocation"}
+                      </span>
+                    </div>
+                    <div className="mt-3 space-y-1.5 text-sm">
+                      <div className="flex justify-between gap-3 text-gray-600">
+                        <span>Allocated</span>
+                        <span className="font-medium text-gray-900">
+                          {formatRwf(section.allocated)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between gap-3 text-gray-600">
+                        <span>Spent</span>
+                        <span className="font-medium text-gray-900">
+                          {formatRwf(section.spent)}
+                        </span>
+                      </div>
+                      <div
+                        className={`flex justify-between gap-3 ${overAllocation ? "text-red-700" : "text-emerald-800"}`}
+                      >
+                        <span>{overAllocation ? "Over by" : "Remaining"}</span>
+                        <span className="font-semibold">
+                          {formatRwf(Math.abs(remaining))}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100">
+                      <div
+                        className={`h-full rounded-full ${
+                          overAllocation ? "bg-red-500" : "bg-[#076935]"
+                        }`}
+                        style={{ width: `${Math.min(usage, 100)}%` }}
+                      />
+                    </div>
+                    {section.label === "Other / Utilities" && (
+                      <p className="mt-2 text-xs text-gray-500">
+                        Utilities and Other expenses share this allocation.
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="rounded-lg border border-gray-200 px-4 py-3 text-sm">
+              <div className="flex justify-between gap-3 text-gray-600">
+                <span>Total budget spent</span>
+                <span className="font-semibold text-gray-900">
+                  {formatRwf(budgetSpent(viewedBudget.id))}
+                </span>
+              </div>
+              <div className="mt-2 flex justify-between gap-3 text-gray-600">
+                <span>Total budget remaining</span>
+                <span className="font-semibold text-gray-900">
+                  {formatRwf(
+                    numberValue(viewedBudget.total_budget) -
+                      budgetSpent(viewedBudget.id),
+                  )}
+                </span>
+              </div>
+            </div>
+          </div>
         )}
       </Modal>
     </div>

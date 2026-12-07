@@ -19,6 +19,8 @@ class FarmExpense extends Model
         'employee_id',
         'labor_name',
         'salary_reference',
+        'is_emergency',
+        'emergency_reason',
     ];
 
     public function farm($expenseId)
@@ -45,5 +47,36 @@ class FarmExpense extends Model
         $statement->execute();
 
         return (bool) $statement->get_result()->fetch_assoc();
+    }
+
+    public function budgetCategorySpent($budgetId, $category, $excludingExpenseId = null)
+    {
+        $sharedOtherAllocation = in_array($category, ['Utilities', 'Other'], true);
+        $sql = 'SELECT COALESCE(SUM(`amount`), 0) AS `total`
+                FROM `farm_expenses`
+                WHERE `budget_id` = ? AND `is_emergency` = 0';
+        if ($sharedOtherAllocation) {
+            $sql .= " AND `category` IN ('Utilities', 'Other')";
+        } else {
+            $sql .= ' AND `category` = ?';
+        }
+        if ($excludingExpenseId !== null) {
+            $sql .= ' AND `id` != ?';
+        }
+
+        $statement = $this->db->prepare($sql);
+        if ($sharedOtherAllocation && $excludingExpenseId !== null) {
+            $statement->bind_param('ii', $budgetId, $excludingExpenseId);
+        } elseif ($sharedOtherAllocation) {
+            $statement->bind_param('i', $budgetId);
+        } elseif ($excludingExpenseId !== null) {
+            $statement->bind_param('isi', $budgetId, $category, $excludingExpenseId);
+        } else {
+            $statement->bind_param('is', $budgetId, $category);
+        }
+        $statement->execute();
+        $row = $statement->get_result()->fetch_assoc();
+
+        return (float) ($row['total'] ?? 0);
     }
 }

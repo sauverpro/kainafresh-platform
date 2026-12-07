@@ -10,6 +10,7 @@ class FarmRevenue extends Model
         'farm_id',
         'harvest_id',
         'customer_id',
+        'farm_customer_id',
         'revenue_date',
         'sale_description',
         'quantity_sold',
@@ -32,5 +33,10 @@ class FarmRevenue extends Model
     public function customer($revenueId)
     {
         return $this->belongsTo($revenueId, 'customer_id', 'customers');
+    }
+
+    public function farmCustomer($revenueId)
+    {
+        return $this->belongsTo($revenueId, 'farm_customer_id', 'farm_customers');
     }
 }

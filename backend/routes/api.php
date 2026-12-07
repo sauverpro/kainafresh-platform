@@ -105,6 +105,12 @@ $router->addRoute('POST', '/api/farm-revenues', 'FarmRevenueController@store', '
 $router->addRoute('PUT', '/api/farm-revenues/{id}', 'FarmRevenueController@update', 'auth');
 $router->addRoute('DELETE', '/api/farm-revenues/{id}', 'FarmRevenueController@delete', 'auth');
 
+$router->addRoute('GET', '/api/farm-customers', 'FarmCustomerController@index', 'auth');
+$router->addRoute('GET', '/api/farm-customers/{id}', 'FarmCustomerController@show', 'auth');
+$router->addRoute('POST', '/api/farm-customers', 'FarmCustomerController@store', 'auth');
+$router->addRoute('PUT', '/api/farm-customers/{id}', 'FarmCustomerController@update', 'auth');
+$router->addRoute('DELETE', '/api/farm-customers/{id}', 'FarmCustomerController@delete', 'auth');
+
 /*
 |--------------------------------------------------------------------------
 | Pages

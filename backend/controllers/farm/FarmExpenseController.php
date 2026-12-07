@@ -60,13 +60,13 @@ class FarmExpenseController extends FarmFinanceController
         $payload = array_intersect_key($data, array_flip([
             'farm_id', 'budget_id', 'expense_date', 'category', 'amount',
             'payment_method', 'supplier_name', 'receipt_number', 'description',
-            'employee_id', 'labor_name',
+            'employee_id', 'labor_name', 'is_emergency', 'emergency_reason',
         ]));
         if (!$payload) {
             $this->jsonResponse(['success' => false, 'message' => 'No expense fields provided'], 422);
         }
 
-        $payload = $this->validatedPayload(array_merge($existing, $payload));
+        $payload = $this->validatedPayload(array_merge($existing, $payload), $id);
         if (!$this->expenseModel->update($id, $payload)) {
             $this->jsonResponse(['success' => false, 'message' => 'Expense could not be updated'], 500);
         }
@@ -91,7 +91,7 @@ class FarmExpenseController extends FarmFinanceController
         $this->jsonResponse(['success' => true, 'message' => 'Expense deleted successfully']);
     }
 
-    private function validatedPayload($data)
+    private function validatedPayload($data, $excludingExpenseId = null)
     {
         $farmId = $this->requireFarm($data['farm_id'] ?? 0);
         $date = $data['expense_date'] ?? '';
@@ -114,14 +114,75 @@ class FarmExpenseController extends FarmFinanceController
             $this->jsonResponse(['success' => false, 'message' => 'Expense description is required.'], 422);
         }
 
+        $isEmergency = filter_var(
+            $data['is_emergency'] ?? false,
+            FILTER_VALIDATE_BOOLEAN,
+            FILTER_NULL_ON_FAILURE
+        );
+        if ($isEmergency === null) {
+            $this->jsonResponse(['success' => false, 'message' => 'Invalid emergency expense selection.'], 422);
+        }
+
+        $amount = round((float) $data['amount'], 2);
         $budgetId = null;
-        if (!empty($data['budget_id'])) {
+        $emergencyReason = $this->optionalText($data['emergency_reason'] ?? null);
+        if ($isEmergency) {
+            if (!empty($data['budget_id'])) {
+                $this->jsonResponse([
+                    'success' => false,
+                    'message' => 'Emergency expenses cannot be charged to an allocated budget.',
+                ], 422);
+            }
+            if ($emergencyReason === null) {
+                $this->jsonResponse([
+                    'success' => false,
+                    'message' => 'Provide a reason for this unbudgeted emergency expense.',
+                ], 422);
+            }
+        } else {
+            if (empty($data['budget_id'])) {
+                $this->jsonResponse([
+                    'success' => false,
+                    'message' => 'Select an activity budget or mark this as an emergency expense.',
+                ], 422);
+            }
             $budgetId = (int) $data['budget_id'];
             $budget = $budgetId > 0 ? $this->budgetModel->find($budgetId) : null;
             if (!$budget || (int) $budget['farm_id'] !== $farmId) {
                 $this->jsonResponse([
                     'success' => false,
                     'message' => 'Select a budget that belongs to the selected farm.',
+                ], 422);
+            }
+            if ((int) $budget['budget_year'] !== (int) substr($date, 0, 4)) {
+                $this->jsonResponse([
+                    'success' => false,
+                    'message' => 'Select a budget for the same financial year as the expense.',
+                ], 422);
+            }
+
+            $allocationField = [
+                'Labor' => 'allocated_labor',
+                'Inputs' => 'allocated_inputs',
+                'Equipment' => 'allocated_equipment',
+                'Utilities' => 'allocated_other',
+                'Other' => 'allocated_other',
+            ][$category];
+            $allocation = (float) $budget[$allocationField];
+            $spent = $this->expenseModel->budgetCategorySpent(
+                $budgetId,
+                $category,
+                $excludingExpenseId
+            );
+            $remaining = max(0, $allocation - $spent);
+            if ($amount > $remaining + 0.001) {
+                $this->jsonResponse([
+                    'success' => false,
+                    'message' => sprintf(
+                        'This budget has only RWF %s remaining for %s.',
+                        number_format($remaining, 2),
+                        strtolower($category)
+                    ),
                 ], 422);
             }
         }
@@ -170,7 +231,7 @@ class FarmExpenseController extends FarmFinanceController
             'budget_id' => $budgetId,
             'expense_date' => $date,
             'category' => $category,
-            'amount' => round((float) $data['amount'], 2),
+            'amount' => $amount,
             'payment_method' => $paymentMethod,
             'supplier_name' => $this->optionalText($data['supplier_name'] ?? null),
             'receipt_number' => $this->optionalText($data['receipt_number'] ?? null),
@@ -178,6 +239,8 @@ class FarmExpenseController extends FarmFinanceController
             'employee_id' => $employeeId,
             'labor_name' => $laborName,
             'salary_reference' => $salaryReference,
+            'is_emergency' => $isEmergency ? 1 : 0,
+            'emergency_reason' => $isEmergency ? $emergencyReason : null,
         ];
     }
 }
