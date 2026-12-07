@@ -111,6 +111,12 @@ $router->addRoute('POST', '/api/farm-customers', 'FarmCustomerController@store',
 $router->addRoute('PUT', '/api/farm-customers/{id}', 'FarmCustomerController@update', 'auth');
 $router->addRoute('DELETE', '/api/farm-customers/{id}', 'FarmCustomerController@delete', 'auth');
 
+$router->addRoute('GET', '/api/farm-risk-assessments', 'FarmRiskAssessmentController@index', 'auth');
+$router->addRoute('GET', '/api/farm-risk-assessments/{id}', 'FarmRiskAssessmentController@show', 'auth');
+$router->addRoute('POST', '/api/farm-risk-assessments', 'FarmRiskAssessmentController@store', 'auth');
+$router->addRoute('PUT', '/api/farm-risk-assessments/{id}', 'FarmRiskAssessmentController@update', 'auth');
+$router->addRoute('DELETE', '/api/farm-risk-assessments/{id}', 'FarmRiskAssessmentController@delete', 'auth');
+
 /*
 |--------------------------------------------------------------------------
 | Pages

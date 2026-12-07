@@ -999,7 +999,6 @@ export default function FarmFinances() {
       detail: "Revenue before expenses",
       icon: ArrowUpRight,
       color: "bg-emerald-50 text-emerald-800",
-      accent: "border-l-4 border-l-emerald-500",
     },
     {
       label: "Budgeted Spending",
@@ -1007,7 +1006,6 @@ export default function FarmFinances() {
       detail: "Charged against activity budgets",
       icon: ArrowDownRight,
       color: "bg-amber-50 text-amber-800",
-      accent: "border-l-4 border-l-amber-500",
     },
     {
       label: "Emergency Expenses",
@@ -1015,7 +1013,6 @@ export default function FarmFinances() {
       detail: "Tracked outside allocated budgets",
       icon: ReceiptText,
       color: "bg-rose-50 text-rose-800",
-      accent: "border-l-4 border-l-rose-500",
     },
     {
       label: "Unbudgeted Expenses",
@@ -1023,7 +1020,6 @@ export default function FarmFinances() {
       detail: "Older records without budget links",
       icon: ClipboardList,
       color: "bg-gray-100 text-gray-700",
-      accent: "border-l-4 border-l-gray-400",
     },
     {
       label: "Budget Remaining",
@@ -1031,7 +1027,6 @@ export default function FarmFinances() {
       detail: "Total budget less budgeted spending",
       icon: Wallet,
       color: "bg-gray-100 text-gray-700",
-      accent: "border-l-4 border-l-[#076935]",
     },
   ];
 
@@ -1164,7 +1159,7 @@ export default function FarmFinances() {
           return (
             <article
               key={card.label}
-              className={`rounded-xl border border-gray-100 bg-white p-5 shadow-sm ${card.accent}`}
+              className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">

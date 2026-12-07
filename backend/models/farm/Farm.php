@@ -93,4 +93,9 @@ class Farm extends Model
     {
         return $this->hasMany($farmId, 'farm_customers', 'farm_id');
     }
+
+    public function riskAssessments($farmId)
+    {
+        return $this->hasMany($farmId, 'farm_risk_assessments', 'farm_id');
+    }
 }

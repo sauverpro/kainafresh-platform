@@ -81,6 +81,9 @@ const FarmEquipmentManagement = lazy(
 const FarmFinances = lazy(
   () => import("./pages/admin/Farm/FarmFinances"),
 );
+const FarmRiskAssessment = lazy(
+  () => import("./pages/admin/Farm/FarmRiskAssessment"),
+);
 
 // Customer Portal Pages
 const CustomerLayout = lazy(() => import("./components/layout/CustomerLayout"));
@@ -249,6 +252,10 @@ function App() {
                 <Route
                   path="/admin/farm/finances"
                   element={<FarmFinances />}
+                />
+                <Route
+                  path="/admin/farm/risk-assessment"
+                  element={<FarmRiskAssessment />}
                 />
                 {routes.map((route) => (
                   <Route
