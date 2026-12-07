@@ -62,6 +62,28 @@ const Insurance = lazy(() => import("./pages/admin/HR/Insurance"));
 // Farm management pages
 const FarmDashboard = lazy(() => import("./pages/admin/Farm/FarmDashboard"));
 const FarmProfile = lazy(() => import("./pages/admin/Farm/FarmProfile"));
+const CropPlanning = lazy(() => import("./pages/admin/Farm/CropPlanning"));
+const FarmInputsManagement = lazy(
+  () => import("./pages/admin/Farm/FarmInputsManagement"),
+);
+const HarvestHistory = lazy(
+  () => import("./pages/admin/Farm/HarvestHistory"),
+);
+const FarmInputUsageHistory = lazy(
+  () => import("./pages/admin/Farm/FarmInputUsageHistory"),
+);
+const PestDiseaseManagement = lazy(
+  () => import("./pages/admin/Farm/PestDiseaseManagement"),
+);
+const FarmEquipmentManagement = lazy(
+  () => import("./pages/admin/Farm/FarmEquipmentManagement"),
+);
+const FarmFinances = lazy(
+  () => import("./pages/admin/Farm/FarmFinances.tsx"),
+);
+const FarmRiskAssessment = lazy(
+  () => import("./pages/admin/Farm/FarmRiskAssessment"),
+);
 
 // Customer Portal Pages
 const CustomerLayout = lazy(() => import("./components/layout/CustomerLayout"));
@@ -120,6 +142,13 @@ const routes = sideNavData
       !route.path.startsWith("/admin/hr/") &&
       route.path !== "/admin/farm/dashboard" &&
       route.path !== "/admin/farm/profile" &&
+      route.path !== "/admin/farm/crop-planning" &&
+      route.path !== "/admin/farm/inputs" &&
+      route.path !== "/admin/farm/harvest-history" &&
+      route.path !== "/admin/farm/input-usage-history" &&
+      route.path !== "/admin/farm/pest-disease" &&
+      route.path !== "/admin/farm/equipment" &&
+      route.path !== "/admin/farm/finances" &&
       route.path !== "/settings" &&
       route.path !== "/notifications" &&
       route.path !== "/admin/users" &&
@@ -196,6 +225,38 @@ function App() {
                 <Route path="/admin/hr/insurance" element={<Insurance />} />
                 <Route path="/admin/farm/dashboard" element={<FarmDashboard />} />
                 <Route path="/admin/farm/profile" element={<FarmProfile />} />
+                <Route
+                  path="/admin/farm/crop-planning"
+                  element={<CropPlanning />}
+                />
+                <Route
+                  path="/admin/farm/inputs"
+                  element={<FarmInputsManagement />}
+                />
+                <Route
+                  path="/admin/farm/harvest-history"
+                  element={<HarvestHistory />}
+                />
+                <Route
+                  path="/admin/farm/input-usage-history"
+                  element={<FarmInputUsageHistory />}
+                />
+                <Route
+                  path="/admin/farm/pest-disease"
+                  element={<PestDiseaseManagement />}
+                />
+                <Route
+                  path="/admin/farm/equipment"
+                  element={<FarmEquipmentManagement />}
+                />
+                <Route
+                  path="/admin/farm/finances"
+                  element={<FarmFinances />}
+                />
+                <Route
+                  path="/admin/farm/risk-assessment"
+                  element={<FarmRiskAssessment />}
+                />
                 {routes.map((route) => (
                   <Route
                     key={route.path}

@@ -19,6 +19,7 @@ class EmployeeProfile extends Model
         'job_title',
         'date_hired',
         'employment_type',
+        'salary_rwf',
         'emergency_person_name',
         'emergency_phone_number',
         'supervisor',
