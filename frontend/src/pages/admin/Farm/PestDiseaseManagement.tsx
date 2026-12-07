@@ -147,17 +147,17 @@ interface EvaluationForm {
   status: string;
 }
 
-interface PestListItem {
-  pest: PestRecord;
-  farm?: FarmRecord;
-  zone?: CropZoneRecord;
-  plan?: CropPlanRecord;
-  reporter?: EmployeeRecord;
-  treatment?: TreatmentRecord;
-  evaluation?: EvaluationRecord;
-  input?: FarmInputRecord;
-  currentSeverity: string;
-}
+// interface PestListItem {
+//   pest: PestRecord;
+//   farm?: FarmRecord;
+//   zone?: CropZoneRecord;
+//   plan?: CropPlanRecord;
+//   reporter?: EmployeeRecord;
+//   treatment?: TreatmentRecord;
+//   evaluation?: EvaluationRecord;
+//   input?: FarmInputRecord;
+//   currentSeverity: string;
+// }
 
 type RecordAction = "treatment" | "evaluation";
 
