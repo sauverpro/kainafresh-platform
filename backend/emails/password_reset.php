@@ -9,7 +9,7 @@ $content = <<<HTML
 <p style="margin:0 0 16px;font-size:15px;line-height:1.7;">Hello <strong>{$customerName}</strong>,</p>
 <p style="margin:0 0 20px;font-size:15px;line-height:1.7;">
   We received a request to change the password for your KainaFresh account.
-  Select the button below to choose a new password. This link expires in one hour
+  Click the button below to set a new password. This link expires in one hour
   and can only be used once.
 </p>
 <p style="margin:28px 0;text-align:center;">
@@ -31,7 +31,7 @@ $content = <<<HTML
 </p>
 HTML;
 
-$title = 'Reset your KainaFresh password';
-$preheader = 'Your KainaFresh password reset link is ready and expires in one hour.';
+$title = 'Reset your Kaina Fresh password';
+$preheader = 'Your Kaina Fresh password reset link is ready and expires in one hour.';
 
 include __DIR__ . '/layout.php';
