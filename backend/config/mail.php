@@ -8,6 +8,6 @@ return [
     'password'     => getenv('MAIL_PASSWORD') ?: '',
     'encryption'   => getenv('MAIL_ENCRYPTION') ?: 'ssl',
     'from_address' => getenv('MAIL_FROM_ADDRESS') ?: 'info@kainafresh.rw',
-    'from_name'    => getenv('MAIL_FROM_NAME') ?: 'Kaina Fresh',
+    'from_name'    => getenv('MAIL_FROM_NAME') ?: 'KainaFresh',
     'reply_to'     => getenv('MAIL_REPLY_TO') ?: 'info@kainafresh.rw',
 ];
