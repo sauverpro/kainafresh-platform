@@ -15,6 +15,17 @@ class Mailer
 
     public function __construct(array $config)
     {
+        foreach ([
+            'host' => 'MAIL_HOST',
+            'username' => 'MAIL_USERNAME',
+            'password' => 'MAIL_PASSWORD',
+            'from_address' => 'MAIL_FROM_ADDRESS',
+        ] as $key => $environmentVariable) {
+            if (empty($config[$key])) {
+                throw new RuntimeException("Missing required mail configuration: {$environmentVariable}.");
+            }
+        }
+
         $this->config = $config;
         $this->mail = new PHPMailer(true);
 

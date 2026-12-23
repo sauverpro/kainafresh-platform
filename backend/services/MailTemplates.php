@@ -158,4 +158,22 @@ class MailTemplates
             $html
         );
     }
+
+    public function sendPasswordReset(
+        string $email,
+        string $customerName,
+        string $resetUrl
+    ): bool {
+        $html = $this->render('password_reset', [
+            'customerName' => htmlspecialchars($customerName, ENT_QUOTES, 'UTF-8'),
+            'resetUrl' => htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8'),
+        ]);
+
+        return $this->mailer->send(
+            $email,
+            'Reset your KainaFresh password',
+            $html,
+            'Use the password reset link within one hour. If you did not request this, ignore this email.'
+        );
+    }
 }

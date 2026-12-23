@@ -3,6 +3,8 @@ $router = new Router();
 $router->addRoute('GET','/api/health','AuthController@test');
 $router->addRoute('POST', '/api/auth/register', 'AuthController@register');
 $router->addRoute('POST','/api/auth/login','AuthController@login');
+$router->addRoute('POST', '/api/auth/forgot-password', 'AuthController@forgotPassword');
+$router->addRoute('POST', '/api/auth/reset-password', 'AuthController@resetPassword');
 $router->addRoute('GET','/api/auth/me','AuthController@me','auth');
 
 /*

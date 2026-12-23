@@ -3,10 +3,12 @@ class AuthController extends BaseController {
 
 private $userModel;
 private $tokenModel;
+private $passwordResetTokenModel;
 protected $customerModel;
     public function __construct() {
         $this->userModel = new User();
         $this->tokenModel = new Token();
+        $this->passwordResetTokenModel = new PasswordResetToken();
         $this->customerModel = new Customer();
         
     }
@@ -133,6 +135,124 @@ protected $customerModel;
             ]
         ]);
     }
+
+    public function forgotPassword() {
+        $data = $this->getRequestData();
+        $email = trim((string) ($data['email'] ?? ''));
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return $this->jsonResponse([
+                'success' => false,
+                'message' => 'Enter a valid email address.'
+            ], 422);
+        }
+
+        $tokenHash = null;
+        $tokenIssued = false;
+
+        try {
+            $user = $this->userModel->findByEmail($email);
+
+            if ($user && empty($user['deleted_at'])) {
+                $token = bin2hex(random_bytes(32));
+                $tokenHash = hash('sha256', $token);
+
+                if ($this->passwordResetTokenModel->issue((int) $user['id'], $tokenHash)) {
+                    $tokenIssued = true;
+                    $frontendUrl = rtrim(
+                        getenv('FRONTEND_URL') ?: 'https://kainafresh.rw',
+                        '/'
+                    );
+                    $resetUrl = $frontendUrl . '/reset-password?token=' . rawurlencode($token);
+
+                    require_once __DIR__ . '/../../services/MailTemplates.php';
+                    $mailConfig = require __DIR__ . '/../../config/mail.php';
+                    $mailer = new MailTemplates($mailConfig);
+                    $sent = $mailer->sendPasswordReset(
+                        $user['email'],
+                        $user['full_name'] ?: 'there',
+                        $resetUrl
+                    );
+
+                    if (!$sent) {
+                        if (!$this->passwordResetTokenModel->deleteByHash($tokenHash)) {
+                            error_log('[Password reset] Unable to remove an undelivered reset token.');
+                        }
+                        error_log('[Password reset] Email delivery failed.');
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            if ($tokenIssued && $tokenHash !== null) {
+                try {
+                    if (!$this->passwordResetTokenModel->deleteByHash($tokenHash)) {
+                        error_log('[Password reset] Unable to remove a reset token after a processing failure.');
+                    }
+                } catch (Throwable $cleanupError) {
+                    error_log('[Password reset] Reset token cleanup failed: ' . $cleanupError->getMessage());
+                }
+            }
+            error_log('[Password reset] Request processing failed: ' . $e->getMessage());
+        }
+
+        return $this->jsonResponse([
+            'success' => true,
+            'message' => 'If an account exists for that email, password reset instructions will be sent.'
+        ]);
+    }
+
+    public function resetPassword() {
+        $data = $this->getRequestData();
+        $token = trim((string) ($data['token'] ?? ''));
+        $password = $data['password'] ?? null;
+
+        if ($token === '') {
+            return $this->jsonResponse([
+                'success' => false,
+                'message' => 'A password reset token is required.'
+            ], 422);
+        }
+
+        if (!preg_match('/\A[a-f0-9]{64}\z/', $token)) {
+            return $this->jsonResponse([
+                'success' => false,
+                'message' => 'This password reset link is invalid or has expired.'
+            ], 422);
+        }
+
+        if (!is_string($password) || strlen($password) < 8) {
+            return $this->jsonResponse([
+                'success' => false,
+                'message' => 'Password must be at least 8 characters long.'
+            ], 422);
+        }
+
+        try {
+            $reset = $this->passwordResetTokenModel->resetPassword(
+                hash('sha256', $token),
+                $password
+            );
+        } catch (Throwable $e) {
+            error_log('[Password reset] Password update failed: ' . $e->getMessage());
+            return $this->jsonResponse([
+                'success' => false,
+                'message' => 'Unable to reset your password right now. Please try again.'
+            ], 500);
+        }
+
+        if (!$reset) {
+            return $this->jsonResponse([
+                'success' => false,
+                'message' => 'This password reset link is invalid or has expired.'
+            ], 422);
+        }
+
+        return $this->jsonResponse([
+            'success' => true,
+            'message' => 'Password reset successfully. Please sign in with your new password.'
+        ]);
+    }
+
     // get current authenticated user profile
     public function me(){
         $userId = $this->getAuthenticatedUserId();

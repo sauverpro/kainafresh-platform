@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/load_env.php';
 
 // return [
 //     'host' => getenv('DB_HOST') ?:'sdb-57.hosting.stackcp.net',

@@ -121,6 +121,43 @@ Authenticates a user and returns a JWT token.
 
 > ⚠️ **Not Implemented:** `POST /api/auth/logout` and `GET /api/me` do not exist yet.
 
+### POST `/api/auth/forgot-password`
+Requests password reset instructions. The response is the same whether the email is registered, to avoid revealing account existence. Reset tokens expire after one hour and can only be used once.
+
+**Request Body:**
+```json
+{ "email": "john@example.com" }
+```
+
+**Success (200):**
+```json
+{
+  "success": true,
+  "message": "If an account exists for that email, password reset instructions will be sent."
+}
+```
+
+### POST `/api/auth/reset-password`
+Resets the account password with the one-time token delivered by email. All existing login sessions are revoked after a successful reset.
+
+**Request Body:**
+```json
+{
+  "token": "token-from-reset-link",
+  "password": "new-secret123"
+}
+```
+
+**Success (200):**
+```json
+{
+  "success": true,
+  "message": "Password reset successfully. Please sign in with your new password."
+}
+```
+
+The password must contain at least 8 characters. Missing, expired, or already-used tokens return **422**.
+
 ---
 
 ## 2. CMS — Pages

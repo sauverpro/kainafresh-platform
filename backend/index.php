@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/config/load_env.php';
+
 // Support static files for built-in PHP server
 if (php_sapi_name() === 'cli-server') {
     $url = parse_url($_SERVER['REQUEST_URI']);
