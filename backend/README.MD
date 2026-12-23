@@ -95,7 +95,7 @@ Restart the dev server after changing `.env`. In production, store the secret in
 
 ### Password reset email
 
-Password reset links use `FRONTEND_URL` as the frontend origin (defaults to `https://kainafresh.rw`) and require SMTP settings. Copy the SMTP variables from `.env.example` into `backend/.env` and set `MAIL_PASSWORD` to the SMTP account password. The backend loads `backend/.env` at startup; variables already set in the process environment take precedence. Configure `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_ENCRYPTION`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`, and `MAIL_REPLY_TO` to match your mail provider. Do not commit credentials.
+Password reset links use `FRONTEND_URL` as the frontend origin (defaults to `https://kainafresh.rw`) and require SMTP settings. The current mail provider settings are `smtp.kainafresh.rw`, port `465`, SSL, and `info@kainafresh.rw` for SMTP authentication. Copy the SMTP variables from `.env.example` into `backend/.env` and set `MAIL_PASSWORD` to that account's password. The backend loads `backend/.env` at startup; variables already set in the process environment take precedence. Do not commit credentials.
 
 Run pending migrations before using password reset:
 
