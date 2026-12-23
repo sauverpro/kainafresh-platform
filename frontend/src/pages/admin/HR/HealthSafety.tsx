@@ -397,7 +397,7 @@ export default function HealthSafety() {
         </div>
         <button
           onClick={() => setIsAddOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#DC2626] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#B91C1C] shadow-xs transition"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#076935] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#055028] shadow-xs transition"
         >
           <Plus size={16} /> Report Incident
         </button>
@@ -453,7 +453,7 @@ export default function HealthSafety() {
           </div>
           <button
             onClick={loadIncidents}
-            className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-bold text-rose-700 hover:bg-rose-100"
+            className="rounded-lg border border-[#076935] bg-[#076935] px-3 py-1.5 font-bold text-white hover:bg-[#055028]"
           >
             Retry
           </button>
@@ -510,7 +510,7 @@ export default function HealthSafety() {
                           inc.severity === "Moderate"
                             ? "bg-amber-500"
                             : inc.severity === "Minor"
-                              ? "bg-[#00B4D8]"
+                              ? "bg-[#076935]"
                               : "bg-[#DC2626]"
                         }`}
                       >
@@ -534,21 +534,21 @@ export default function HealthSafety() {
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => setViewingIncident(inc)}
-                          className="rounded-lg border border-gray-200 p-1.5 text-gray-600 hover:bg-gray-50 transition"
+                          className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition"
                           title="View Incident"
                         >
                           <Eye size={15} />
                         </button>
                         <button
                           onClick={() => openEditIncident(inc)}
-                          className="rounded-lg border border-blue-200 p-1.5 text-blue-600 hover:bg-blue-50 transition"
+                          className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition"
                           title="Edit Incident"
                         >
                           <Pencil size={15} />
                         </button>
                         <button
                           onClick={() => openDeleteModal(inc)}
-                          className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 transition"
+                          className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition"
                           title="Delete Incident"
                         >
                           <Trash2 size={15} />
@@ -742,13 +742,13 @@ export default function HealthSafety() {
             <button
               type="button"
               onClick={() => setIsAddOpen(false)}
-              className="rounded-xl border border-gray-300 bg-gray-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-gray-700"
+              className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#055028]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-[#DC2626] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#B91C1C] shadow-sm"
+              className="rounded-xl bg-[#076935] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#055028] shadow-sm"
             >
               Save Incident
             </button>
@@ -764,7 +764,7 @@ export default function HealthSafety() {
         onClose={closeEditModal}
         size="lg"
         title={
-          <div className="text-white font-bold text-lg bg-[#2563EB] -m-5 p-4 rounded-t-xl flex items-center gap-2">
+          <div className="text-white font-bold text-lg bg-[#076935] -m-5 p-4 rounded-t-xl flex items-center gap-2">
             <Pencil size={20} /> Edit Incident Report
             {editingIncident ? ` · #${editingIncident.id}` : ""}
           </div>
@@ -786,7 +786,7 @@ export default function HealthSafety() {
                   onChange={(e) =>
                     setEditForm({ ...editForm, emp_id: e.target.value })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 >
                   <option value="">Select...</option>
                   {employeeOptions.map((emp) => (
@@ -810,7 +810,7 @@ export default function HealthSafety() {
                       incident_date: e.target.value,
                     })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 />
               </div>
             </div>
@@ -828,7 +828,7 @@ export default function HealthSafety() {
                       incident_type: e.target.value as any,
                     })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 >
                   <option value="Accident">Accident</option>
                   <option value="Near Miss">Near Miss</option>
@@ -850,7 +850,7 @@ export default function HealthSafety() {
                       severity: e.target.value as any,
                     })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 >
                   <option value="Minor">Minor</option>
                   <option value="Moderate">Moderate</option>
@@ -871,7 +871,7 @@ export default function HealthSafety() {
                 onChange={(e) =>
                   setEditForm({ ...editForm, description: e.target.value })
                 }
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               />
             </div>
 
@@ -886,7 +886,7 @@ export default function HealthSafety() {
                   onChange={(e) =>
                     setEditForm({ ...editForm, location: e.target.value })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 />
               </div>
 
@@ -899,7 +899,7 @@ export default function HealthSafety() {
                   onChange={(e) =>
                     setEditForm({ ...editForm, reported_by: e.target.value })
                   }
-                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                  className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
                 >
                   <option value="">Select...</option>
                   {employeeOptions.map((emp) => (
@@ -921,7 +921,7 @@ export default function HealthSafety() {
                 onChange={(e) =>
                   setEditForm({ ...editForm, action_taken: e.target.value })
                 }
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               />
             </div>
 
@@ -934,7 +934,7 @@ export default function HealthSafety() {
                 onChange={(e) =>
                   setEditForm({ ...editForm, status: e.target.value as any })
                 }
-                className="w-full sm:w-1/2 rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#2563EB]"
+                className="w-full sm:w-1/2 rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               >
                 <option value="Open">Open</option>
                 <option value="Under Investigation">Under Investigation</option>
@@ -947,14 +947,14 @@ export default function HealthSafety() {
                 type="button"
                 onClick={closeEditModal}
                 disabled={savingEdit}
-                className="rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition disabled:opacity-60"
+                className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition disabled:opacity-60"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={savingEdit}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-6 py-2.5 text-sm font-bold text-white hover:bg-blue-700 shadow-sm transition disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#076935] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#055028] shadow-sm transition disabled:opacity-60"
               >
                 {savingEdit ? (
                   <>
@@ -1023,7 +1023,7 @@ export default function HealthSafety() {
                 type="button"
                 onClick={closeDeleteModal}
                 disabled={deleting}
-                className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition disabled:opacity-60"
               >
                 <X size={15} /> Cancel
               </button>
@@ -1031,7 +1031,7 @@ export default function HealthSafety() {
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={deleting}
-                className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-rose-700 shadow-xs transition disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#076935] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#055028] shadow-xs transition disabled:opacity-60"
               >
                 {deleting ? (
                   <>
@@ -1085,7 +1085,7 @@ export default function HealthSafety() {
                     viewingIncident.severity === "Moderate"
                       ? "bg-amber-500"
                       : viewingIncident.severity === "Minor"
-                        ? "bg-[#00B4D8]"
+                        ? "bg-[#076935]"
                         : "bg-[#DC2626]"
                   }`}
                 >
@@ -1146,7 +1146,7 @@ export default function HealthSafety() {
               <button
                 type="button"
                 onClick={() => setViewingIncident(null)}
-                className="rounded-xl border border-gray-300 bg-white px-5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition"
+                className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2 text-xs font-semibold text-white hover:bg-[#055028] transition"
               >
                 Close
               </button>

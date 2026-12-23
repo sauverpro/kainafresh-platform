@@ -22,6 +22,7 @@ A minimal, dependency-free PHP API: a small custom router, `mysqli` for the data
   - [HR — Employee Profiles](#hr--employee-profiles)
   - [HR — Trainings](#hr--trainings)
   - [HR — Incidents](#hr--incidents)
+  - [Farm Management](#farm-management)
 - [Database Import Notes](#database-import-notes)
 - [Troubleshooting](#troubleshooting)
 
@@ -1215,6 +1216,38 @@ Content-Type: application/json
 | `500`  | Database insert/update/delete failed                                                         |
 
 Required on create: `emp_id`, `incident_date`, `incident_type`, `severity`, `description`. `location` and `duration_days` are optional. `PUT` accepts a partial body — only the fields sent are changed.
+
+### Farm Management
+
+Each resource below has authenticated `GET {base}`, `GET {base}/{id}`, `POST {base}`, `PUT {base}/{id}`, and `DELETE {base}/{id}` endpoints. Create and update bodies accept the fields defined by the corresponding farm model; relationship IDs are checked against their related records.
+
+| Resource | Endpoint base |
+| -------- | ------------- |
+| Farms | `/api/farms` |
+| Crop zones | `/api/crop-zones` |
+| Water resources | `/api/water-resources` |
+| Crop plans | `/api/crop-plans` |
+| Harvest records | `/api/harvests` |
+| Farm inputs | `/api/farm-inputs` |
+| Input usage | `/api/farm-input-usage` |
+| Pest records | `/api/farm-pests` |
+| Pest treatments | `/api/farm-pest-treatments` |
+| Pest evaluations | `/api/farm-pest-evaluations` |
+| Farm equipment | `/api/farm-equipment` |
+| Equipment maintenance | `/api/farm-equipment-maintenances` |
+| Farm budgets | `/api/farm-budgets` |
+| Farm expenses | `/api/farm-expenses` |
+| Farm revenues | `/api/farm-revenues` |
+| Farm customers | `/api/farm-customers` |
+| Farm risk assessments | `/api/farm-risk-assessments` |
+
+Equipment and maintenance records must use the selected farm; maintenance must reference equipment belonging to that same farm. Equipment with maintenance history cannot be moved between farms or deleted. The equipment inventory includes an `equipment_type` field; run its pending migration before deploying the page.
+
+Pest reports must link a crop zone and crop plan belonging to the selected farm. Recording a treatment consumes the selected input quantity from farm stock and creates a linked input-usage ledger record; the dosage unit must match the input unit. Run pending migrations before deploying these changes. Stock-linked treatment and usage records cannot be edited or deleted; correct inventory through a stock adjustment.
+
+Farm finance budgets, expenses, and revenues are farm-scoped and require an existing farm. Non-emergency expenses must link a budget for the same farm and year, and spending cannot exceed the remaining allocation for that expense category. Emergency expenses are unbudgeted and require a reason. Labor expenses must identify either a registered employee or a non-employee worker; employee monthly base salary is stored on the employee profile and snapshotted as a reference on the expense. Revenue totals are calculated by the API from quantity sold and unit price, and an optional harvest must belong to the selected farm. Revenue records may reference a registered customer or a separate farm customer; new farm customers can be created with a revenue record in the same database transaction. Farm customers are scoped to their farm and cannot be moved or deleted while linked revenue records exist. Run the farm finance, salary/labor, emergency tracking, and farm customer migrations in timestamp order before using this workflow.
+
+Farm risk assessments must reference an existing farm. The API calculates the risk score from likelihood × severity and derives the ranking (Low, Medium, High, or Critical); callers cannot override the calculated values. Review dates are optional. Run the risk assessment migration before deploying the module.
 
 ## Database Import Notes
 

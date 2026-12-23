@@ -505,10 +505,10 @@ export default function Insurance() {
           label="Active Policies"
           value={`${activeCount}`}
           subtext="Valid coverage plans"
-          icon={<Heart size={22} className="text-blue-600" />}
-          iconBg="bg-blue-50"
+          icon={<Heart size={22} className="text-[#076935]" />}
+          iconBg="bg-[#076935]/10"
           badgeText="Active"
-          badgeColor="bg-blue-50 text-blue-700 border-blue-200"
+          badgeColor="bg-[#e9f6ef] text-[#076935] border-[#076935]/20"
         />
         <MetricCard
           label="Expiring in 30 Days"
@@ -540,7 +540,7 @@ export default function Insurance() {
           </div>
           <button
             onClick={loadPolicies}
-            className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-bold text-rose-700 hover:bg-rose-100"
+            className="rounded-lg border border-[#076935] bg-[#076935] px-3 py-1.5 font-bold text-white hover:bg-[#055028]"
           >
             Retry
           </button>
@@ -618,7 +618,7 @@ export default function Insurance() {
         <div className="flex items-end gap-2 pt-4">
           <button
             onClick={() => toast.info("Filter applied")}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 shadow-xs transition"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#076935] px-4 py-2 text-xs font-bold text-white hover:bg-[#055028] shadow-xs transition"
           >
             <Filter size={14} /> Filter
           </button>
@@ -629,7 +629,7 @@ export default function Insurance() {
               setStatusFilter("all");
               setExpiryFilter("all");
             }}
-            className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 transition"
+            className="rounded-xl border border-[#076935] bg-[#076935] px-4 py-2 text-xs font-bold text-white hover:bg-[#055028] transition"
           >
             Clear
           </button>
@@ -685,10 +685,10 @@ export default function Insurance() {
                         <span
                           className={`inline-flex rounded-md px-2.5 py-1 text-xs font-bold ${
                             pol.insurance_type === "Life"
-                              ? "bg-sky-100 text-sky-800"
+                              ? "bg-emerald-100 text-emerald-800"
                               : pol.insurance_type === "Health"
-                                ? "bg-cyan-100 text-cyan-800"
-                                : "bg-teal-100 text-teal-800"
+                                ? "bg-green-100 text-green-800"
+                                : "bg-[#e9f6ef] text-[#076935]"
                           }`}
                         >
                           {pol.insurance_type}
@@ -734,21 +734,21 @@ export default function Insurance() {
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => setSelectedPolicy(pol)}
-                            className="rounded-lg border border-blue-200 p-1.5 text-blue-600 hover:bg-blue-50 transition"
+                            className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition"
                             title="View Policy Details"
                           >
                             <Eye size={15} />
                           </button>
                           <button
                             onClick={() => openEditPolicy(pol)}
-                            className="rounded-lg border border-blue-200 p-1.5 text-blue-600 hover:bg-blue-50 transition"
+                            className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition"
                             title="Edit Policy"
                           >
                             <Pencil size={15} />
                           </button>
                           <button
                             onClick={() => openDeleteModal(pol)}
-                            className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 transition"
+                            className="rounded-lg border border-[#076935] bg-[#076935] p-1.5 text-white hover:bg-[#055028] transition"
                             title="Delete Policy"
                           >
                             <Trash2 size={15} />
@@ -964,7 +964,7 @@ export default function Insurance() {
             <button
               type="button"
               onClick={() => setIsAddOpen(false)}
-              className="rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition"
+              className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition"
             >
               Cancel
             </button>
@@ -987,7 +987,7 @@ export default function Insurance() {
         size="lg"
         title={
           <div className="flex items-center gap-2.5 text-gray-900 font-bold text-lg">
-            <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
+            <div className="p-2 rounded-xl bg-[#e9f6ef] text-[#076935]">
               <Pencil size={20} />
             </div>
             <span>
@@ -1198,7 +1198,7 @@ export default function Insurance() {
                 type="button"
                 onClick={closeEditModal}
                 disabled={savingEdit}
-                className="rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition disabled:opacity-60"
+                className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition disabled:opacity-60"
               >
                 Cancel
               </button>
@@ -1272,7 +1272,7 @@ export default function Insurance() {
                 type="button"
                 onClick={closeDeleteModal}
                 disabled={deleting}
-                className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition disabled:opacity-60"
               >
                 <X size={15} /> Cancel
               </button>
@@ -1280,7 +1280,7 @@ export default function Insurance() {
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={deleting}
-                className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-rose-700 shadow-xs transition disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#076935] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#055028] shadow-xs transition disabled:opacity-60"
               >
                 {deleting ? (
                   <>
@@ -1348,7 +1348,7 @@ export default function Insurance() {
                 <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block">
                   Policy Type
                 </span>
-                <span className="inline-flex rounded-md bg-cyan-100/70 px-2.5 py-0.5 text-xs font-bold text-cyan-800">
+                <span className="inline-flex rounded-md bg-[#e9f6ef] px-2.5 py-0.5 text-xs font-bold text-[#076935]">
                   {selectedPolicy.insurance_type}
                 </span>
               </div>
@@ -1397,7 +1397,7 @@ export default function Insurance() {
               <button
                 type="button"
                 onClick={() => setSelectedPolicy(null)}
-                className="rounded-xl border border-gray-300 bg-white px-5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition"
+                className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2 text-xs font-semibold text-white hover:bg-[#055028] transition"
               >
                 Close
               </button>

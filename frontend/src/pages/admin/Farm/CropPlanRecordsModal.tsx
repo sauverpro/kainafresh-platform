@@ -1,0 +1,1116 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
+import { LoaderCircle, Pencil, Plus } from "lucide-react";
+import { toast } from "sonner";
+import Modal from "../../../components/ui/Modal";
+import { apiGet, apiPost, apiPut } from "../../../api/client";
+
+interface ApiResponse<T> {
+  success: boolean;
+  data?: T;
+  message?: string;
+}
+
+interface CropPlanRecord {
+  id: number | string;
+  crop_name: string;
+  crop_zone_id: number | string;
+  planting_date?: string | null;
+  yield_unit?: string | null;
+  season?: string | null;
+  year?: number | string | null;
+}
+
+interface CropZoneRecord {
+  id: number | string;
+  farm_id: number | string;
+}
+
+interface EmployeeRecord {
+  id: number | string;
+  fullname: string;
+}
+
+interface FarmInputRecord {
+  id: number | string;
+  farm_id: number | string;
+  input_name: string;
+  input_unit?: string | null;
+  current_stock?: number | string | null;
+}
+
+interface HarvestRecord {
+  id: number | string;
+  crop_plan_id: number | string;
+  harvest_date: string;
+  harvest_quantity?: number | string | null;
+  yield_unit?: string | null;
+  harvested_yield?: number | string | null;
+  harvest_unit?: string | null;
+  weather_conditions?: string | null;
+  quality?: string | null;
+  harvested_by?: number | string | null;
+  notes?: string | null;
+  status?: string | null;
+  harvest_quality?: string | null;
+}
+
+interface InputUsageRecord {
+  id: number | string;
+  crop_plan_id?: number | string | null;
+  farm_input_id: number | string;
+  employee_id: number | string;
+  farm_id: number | string;
+  quantity_used: number | string;
+  usage_date: string;
+  application_method?: string | null;
+  usage_notes?: string | null;
+  status?: string | null;
+}
+
+interface HarvestForm {
+  crop_plan_id: string;
+  harvest_date: string;
+  harvest_quantity: string;
+  yield_unit: string;
+  harvested_yield: string;
+  harvest_unit: string;
+  weather_conditions: string;
+  quality: string;
+  harvested_by: string;
+  notes: string;
+  status: string;
+  harvest_quality: string;
+}
+
+interface InputUsageForm {
+  crop_plan_id: string;
+  farm_input_id: string;
+  employee_id: string;
+  quantity_used: string;
+  usage_date: string;
+  application_method: string;
+  usage_notes: string;
+  status: string;
+}
+
+interface Props {
+  plan: CropPlanRecord;
+  farmId: number | string;
+  type: "harvests" | "usage";
+  cropPlans: CropPlanRecord[];
+  cropZones: CropZoneRecord[];
+  onHarvestChanged: () => void;
+  onClose: () => void;
+}
+
+type EditorType = "harvest" | "usage" | null;
+
+const inputClass =
+  "mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[#076935] disabled:cursor-not-allowed disabled:bg-gray-50";
+
+const harvestUnitOptions = ["Kilograms", "Tons", "Bags", "Pieces"];
+const harvestQualityOptions = [
+  "Grade A (Premium)",
+  "Grade B(Good)",
+  "Grade C (Fair)",
+  "Reject",
+];
+
+function todayDate(): string {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
+}
+
+function dateValue(value?: string | null): string {
+  return value?.slice(0, 10) || "";
+}
+
+function formatDate(value?: string | null): string {
+  if (!value) return "—";
+  const date = new Date(`${dateValue(value)}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      });
+}
+
+function numberValue(value: number | string | null | undefined): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function getPlanFarmId(
+  planId: number | string,
+  plans: CropPlanRecord[],
+  zones: CropZoneRecord[],
+): number | string | undefined {
+  const cropPlan = plans.find((item) => String(item.id) === String(planId));
+  return zones.find(
+    (zone) => String(zone.id) === String(cropPlan?.crop_zone_id),
+  )?.farm_id;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "The request failed.";
+}
+
+function emptyHarvestForm(plan: CropPlanRecord): HarvestForm {
+  return {
+    crop_plan_id: String(plan.id),
+    harvest_date: todayDate(),
+    harvest_quantity: "",
+    yield_unit: plan.yield_unit || "",
+    harvested_yield: "",
+    harvest_unit: plan.yield_unit || "",
+    weather_conditions: "",
+    quality: "",
+    harvested_by: "",
+    notes: "",
+    status: "harvested",
+    harvest_quality: "",
+  };
+}
+
+function emptyUsageForm(plan: CropPlanRecord): InputUsageForm {
+  return {
+    crop_plan_id: String(plan.id),
+    farm_input_id: "",
+    employee_id: "",
+    quantity_used: "",
+    usage_date: todayDate(),
+    application_method: "",
+    usage_notes: "",
+    status: "used",
+  };
+}
+
+export default function CropPlanRecordsModal({
+  plan,
+  farmId,
+  type,
+  cropPlans,
+  cropZones,
+  onHarvestChanged,
+  onClose,
+}: Props) {
+  const [harvests, setHarvests] = useState<HarvestRecord[]>([]);
+  const [usages, setUsages] = useState<InputUsageRecord[]>([]);
+  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [farmInputs, setFarmInputs] = useState<FarmInputRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [editor, setEditor] = useState<EditorType>(null);
+  const [editingId, setEditingId] = useState<number | string | null>(null);
+  const [harvestForm, setHarvestForm] = useState<HarvestForm>(() =>
+    emptyHarvestForm(plan),
+  );
+  const [usageForm, setUsageForm] = useState<InputUsageForm>(() =>
+    emptyUsageForm(plan),
+  );
+
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const [harvestResponse, usageResponse, employeeResponse, inputResponse] =
+        await Promise.all([
+          apiGet<ApiResponse<HarvestRecord[]>>("/api/harvests"),
+          apiGet<ApiResponse<InputUsageRecord[]>>("/api/farm-input-usage"),
+          apiGet<ApiResponse<EmployeeRecord[]>>("/api/employees"),
+          apiGet<ApiResponse<FarmInputRecord[]>>("/api/farm-inputs"),
+        ]);
+      if (
+        !harvestResponse.success ||
+        !Array.isArray(harvestResponse.data) ||
+        !usageResponse.success ||
+        !Array.isArray(usageResponse.data) ||
+        !employeeResponse.success ||
+        !Array.isArray(employeeResponse.data) ||
+        !inputResponse.success ||
+        !Array.isArray(inputResponse.data)
+      ) {
+        throw new Error("Harvests, input usage, employees, and inputs could not be loaded.");
+      }
+
+      setHarvests(harvestResponse.data);
+      setUsages(usageResponse.data);
+      setEmployees(employeeResponse.data);
+      setFarmInputs(inputResponse.data);
+    } catch (error) {
+      const message = errorMessage(error);
+      setLoadError(message);
+      toast.error(message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const allowedPlans = useMemo(
+    () =>
+      cropPlans.filter(
+        (cropPlan) =>
+          String(getPlanFarmId(cropPlan.id, cropPlans, cropZones)) ===
+          String(farmId),
+      ),
+    [cropPlans, cropZones, farmId],
+  );
+  const availableInputs = useMemo(
+    () =>
+      farmInputs.filter((input) => String(input.farm_id) === String(farmId)),
+    [farmId, farmInputs],
+  );
+  const selectedInput = availableInputs.find(
+    (input) => String(input.id) === usageForm.farm_input_id,
+  );
+  const usageQuantityLimit =
+    numberValue(selectedInput?.current_stock) +
+    (editingId &&
+    String(usages.find((usage) => String(usage.id) === String(editingId))?.farm_input_id) ===
+      usageForm.farm_input_id
+      ? numberValue(
+          usages.find((usage) => String(usage.id) === String(editingId))
+            ?.quantity_used,
+        )
+      : 0);
+
+  const activeHarvests = harvests.filter(
+    (harvest) => String(harvest.crop_plan_id) === String(plan.id),
+  );
+  const activeUsages = usages.filter(
+    (usage) => String(usage.crop_plan_id) === String(plan.id),
+  );
+
+  const backToRecords = () => {
+    setEditor(null);
+    setEditingId(null);
+  };
+
+  const openNewHarvest = () => {
+    setHarvestForm(emptyHarvestForm(plan));
+    setEditingId(null);
+    setEditor("harvest");
+  };
+
+  const openEditHarvest = (harvest: HarvestRecord) => {
+    setHarvestForm({
+      crop_plan_id: String(harvest.crop_plan_id),
+      harvest_date: dateValue(harvest.harvest_date),
+      harvest_quantity:
+        harvest.harvest_quantity == null ? "" : String(harvest.harvest_quantity),
+      yield_unit: harvest.yield_unit || "",
+      harvested_yield:
+        harvest.harvested_yield == null ? "" : String(harvest.harvested_yield),
+      harvest_unit: harvest.harvest_unit || "",
+      weather_conditions: harvest.weather_conditions || "",
+      quality: harvest.quality || "",
+      harvested_by:
+        harvest.harvested_by == null ? "" : String(harvest.harvested_by),
+      notes: harvest.notes || "",
+      status: harvest.status || "harvested",
+      harvest_quality: harvest.harvest_quality || "",
+    });
+    setEditingId(harvest.id);
+    setEditor("harvest");
+  };
+
+  const saveHarvest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const selectedPlan = allowedPlans.find(
+      (cropPlan) => String(cropPlan.id) === harvestForm.crop_plan_id,
+    );
+    if (!selectedPlan) {
+      toast.error("Choose a crop plan from this farm for the harvest.");
+      return;
+    }
+    const yieldValues = [
+      harvestForm.harvest_quantity,
+      harvestForm.harvested_yield,
+    ].filter((value) => value.trim() !== "");
+    if (
+      yieldValues.some((value) => !Number.isFinite(Number(value)) || Number(value) < 0)
+    ) {
+      toast.error("Harvest quantities must be non-negative numbers.");
+      return;
+    }
+    if (
+      selectedPlan.planting_date &&
+      harvestForm.harvest_date < dateValue(selectedPlan.planting_date)
+    ) {
+      toast.error("Harvest date cannot be before the crop's planting date.");
+      return;
+    }
+
+    const payload = {
+      crop_plan_id: Number(harvestForm.crop_plan_id),
+      harvest_date: harvestForm.harvest_date,
+      harvest_quantity: harvestForm.harvest_quantity
+        ? Number(harvestForm.harvest_quantity)
+        : null,
+      yield_unit: harvestForm.yield_unit.trim() || null,
+      harvested_yield: harvestForm.harvested_yield
+        ? Number(harvestForm.harvested_yield)
+        : null,
+      harvest_unit: harvestForm.harvest_unit.trim() || null,
+      weather_conditions: harvestForm.weather_conditions.trim() || null,
+      quality: harvestForm.quality.trim() || null,
+      harvested_by: harvestForm.harvested_by
+        ? Number(harvestForm.harvested_by)
+        : null,
+      notes: harvestForm.notes.trim() || null,
+      status: harvestForm.status.trim() || "harvested",
+      harvest_quality: harvestForm.harvest_quality.trim() || null,
+    };
+
+    try {
+      setIsSaving(true);
+      const response = editingId
+        ? await apiPut<ApiResponse<HarvestRecord>>(
+            `/api/harvests/${editingId}`,
+            payload,
+          )
+        : await apiPost<ApiResponse<HarvestRecord>>("/api/harvests", payload);
+      if (!response.success || !response.data) {
+        throw new Error(response.message || "The harvest record could not be saved.");
+      }
+
+      setHarvests((current) =>
+        editingId
+          ? current.map((item) =>
+              String(item.id) === String(editingId) ? response.data! : item,
+            )
+          : [response.data!, ...current],
+      );
+      toast.success(
+        editingId
+          ? "Harvest record updated successfully."
+          : "Harvest recorded successfully.",
+      );
+      onHarvestChanged();
+      backToRecords();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const openNewUsage = () => {
+    setUsageForm(emptyUsageForm(plan));
+    setEditingId(null);
+    setEditor("usage");
+  };
+
+  const openEditUsage = (usage: InputUsageRecord) => {
+    setUsageForm({
+      crop_plan_id: String(usage.crop_plan_id || plan.id),
+      farm_input_id: String(usage.farm_input_id),
+      employee_id: String(usage.employee_id),
+      quantity_used: String(usage.quantity_used),
+      usage_date: dateValue(usage.usage_date),
+      application_method: usage.application_method || "",
+      usage_notes: usage.usage_notes || "",
+      status: usage.status || "used",
+    });
+    setEditingId(usage.id);
+    setEditor("usage");
+  };
+
+  const saveUsage = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const selectedPlan = allowedPlans.find(
+      (cropPlan) => String(cropPlan.id) === usageForm.crop_plan_id,
+    );
+    const selectedPlanFarmId = selectedPlan
+      ? getPlanFarmId(selectedPlan.id, cropPlans, cropZones)
+      : undefined;
+    const quantity = Number(usageForm.quantity_used);
+    if (
+      !selectedPlan ||
+      String(selectedPlanFarmId) !== String(farmId) ||
+      !selectedInput
+    ) {
+      toast.error("Select a crop plan and farm input from this farm.");
+      return;
+    }
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      toast.error("Enter a quantity used greater than zero.");
+      return;
+    }
+    if (quantity > usageQuantityLimit) {
+      toast.error("Quantity used exceeds available stock.");
+      return;
+    }
+
+    const payload = {
+      crop_plan_id: Number(usageForm.crop_plan_id),
+      farm_input_id: Number(usageForm.farm_input_id),
+      employee_id: Number(usageForm.employee_id),
+      farm_id: Number(farmId),
+      quantity_used: quantity,
+      usage_date: usageForm.usage_date,
+      application_method: usageForm.application_method.trim() || null,
+      usage_notes: usageForm.usage_notes.trim() || null,
+      status: usageForm.status.trim() || "used",
+    };
+
+    try {
+      setIsSaving(true);
+      const response = editingId
+        ? await apiPut<ApiResponse<InputUsageRecord>>(
+            `/api/farm-input-usage/${editingId}`,
+            payload,
+          )
+        : await apiPost<ApiResponse<InputUsageRecord>>(
+            "/api/farm-input-usage",
+            payload,
+          );
+      if (!response.success || !response.data) {
+        throw new Error(response.message || "The input usage could not be saved.");
+      }
+
+      setUsages((current) =>
+        editingId
+          ? current.map((item) =>
+              String(item.id) === String(editingId) ? response.data! : item,
+            )
+          : [response.data!, ...current],
+      );
+      toast.success(
+        editingId
+          ? "Input usage updated and stock ledger reconciled."
+          : "Input usage recorded and stock updated.",
+      );
+      backToRecords();
+      await loadData();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const title =
+    editor === "harvest"
+      ? editingId
+        ? "Edit harvest record"
+        : "Record harvest"
+      : editor === "usage"
+        ? editingId
+          ? "Edit input usage"
+          : "Record input usage"
+        : type === "harvests"
+          ? `Harvests · ${plan.crop_name}`
+          : `Input usage · ${plan.crop_name}`;
+
+  return (
+    <Modal open onClose={onClose} title={title} size="xl">
+      {editor === "harvest" ? (
+        <form onSubmit={saveHarvest} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-gray-700">
+              Crop plan *
+              <select
+                required
+                value={harvestForm.crop_plan_id}
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    crop_plan_id: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              >
+                {allowedPlans.map((cropPlan) => (
+                  <option key={cropPlan.id} value={cropPlan.id}>
+                    {cropPlan.crop_name}
+                    {cropPlan.season ? ` · ${cropPlan.season}` : ""}
+                    {cropPlan.year ? ` · ${cropPlan.year}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Harvest date *
+              <input
+                type="date"
+                required
+                value={harvestForm.harvest_date}
+                min={
+                  dateValue(
+                    cropPlans.find(
+                      (cropPlan) =>
+                        String(cropPlan.id) === harvestForm.crop_plan_id,
+                    )?.planting_date,
+                  ) || undefined
+                }
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    harvest_date: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Status
+              <input
+                value={harvestForm.status}
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    status: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Harvest quantity
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={harvestForm.harvest_quantity}
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    harvest_quantity: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Yield unit
+              <select
+                value={harvestForm.yield_unit}
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    yield_unit: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              >
+                <option value="">Select unit...</option>
+                {harvestForm.yield_unit &&
+                  !harvestUnitOptions.includes(harvestForm.yield_unit) && (
+                    <option value={harvestForm.yield_unit}>
+                      {harvestForm.yield_unit} (current)
+                    </option>
+                  )}
+                {harvestUnitOptions.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Harvested yield
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={harvestForm.harvested_yield}
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    harvested_yield: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Harvest unit
+              <select
+                value={harvestForm.harvest_unit}
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    harvest_unit: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              >
+                <option value="">Select unit...</option>
+                {harvestForm.harvest_unit &&
+                  !harvestUnitOptions.includes(harvestForm.harvest_unit) && (
+                    <option value={harvestForm.harvest_unit}>
+                      {harvestForm.harvest_unit} (current)
+                    </option>
+                  )}
+                {harvestUnitOptions.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Harvested by
+              <select
+                value={harvestForm.harvested_by}
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    harvested_by: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              >
+                <option value="">Select employee</option>
+                {employees.map((employee) => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.fullname}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-gray-700 sm:col-span-2">
+              Weather conditions
+              <textarea
+                rows={2}
+                value={harvestForm.weather_conditions}
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    weather_conditions: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Quality
+              <select
+                value={harvestForm.quality}
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    quality: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              >
+                <option value="">Select quality...</option>
+                {harvestForm.quality &&
+                  !harvestQualityOptions.includes(harvestForm.quality) && (
+                    <option value={harvestForm.quality}>
+                      {harvestForm.quality} (current)
+                    </option>
+                  )}
+                {harvestQualityOptions.map((quality) => (
+                  <option key={quality} value={quality}>
+                    {quality}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Harvest quality notes
+              <textarea
+                rows={2}
+                value={harvestForm.harvest_quality}
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    harvest_quality: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-gray-700 sm:col-span-2">
+              Notes
+              <textarea
+                rows={2}
+                value={harvestForm.notes}
+                onChange={(event) =>
+                  setHarvestForm((current) => ({
+                    ...current,
+                    notes: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
+            <button
+              type="button"
+              onClick={backToRecords}
+              className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+            >
+              Back
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#076935] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+            >
+              {isSaving && <LoaderCircle className="animate-spin" size={15} />}
+              {isSaving ? "Saving…" : "Save harvest"}
+            </button>
+          </div>
+        </form>
+      ) : editor === "usage" ? (
+        <form onSubmit={saveUsage} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-gray-700">
+              Crop plan *
+              <select
+                required
+                value={usageForm.crop_plan_id}
+                onChange={(event) =>
+                  setUsageForm((current) => ({
+                    ...current,
+                    crop_plan_id: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              >
+                {allowedPlans.map((cropPlan) => (
+                  <option key={cropPlan.id} value={cropPlan.id}>
+                    {cropPlan.crop_name}
+                    {cropPlan.season ? ` · ${cropPlan.season}` : ""}
+                    {cropPlan.year ? ` · ${cropPlan.year}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Farm input *
+              <select
+                required
+                value={usageForm.farm_input_id}
+                onChange={(event) =>
+                  setUsageForm((current) => ({
+                    ...current,
+                    farm_input_id: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              >
+                <option value="">Select input</option>
+                {availableInputs.map((input) => (
+                  <option key={input.id} value={input.id}>
+                    {input.input_name} · {numberValue(input.current_stock)}{" "}
+                    {input.input_unit || "units"} available
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Employee *
+              <select
+                required
+                value={usageForm.employee_id}
+                onChange={(event) =>
+                  setUsageForm((current) => ({
+                    ...current,
+                    employee_id: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              >
+                <option value="">Select employee</option>
+                {employees.map((employee) => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.fullname}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Quantity used *
+              <input
+                type="number"
+                required
+                min="0.01"
+                max={usageQuantityLimit || undefined}
+                step="0.01"
+                value={usageForm.quantity_used}
+                onChange={(event) =>
+                  setUsageForm((current) => ({
+                    ...current,
+                    quantity_used: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+              {selectedInput && (
+                <span className="mt-1 block font-normal text-gray-500">
+                  Available after restoring this usage: {usageQuantityLimit}{" "}
+                  {selectedInput.input_unit || "units"}
+                </span>
+              )}
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Usage date *
+              <input
+                type="date"
+                required
+                value={usageForm.usage_date}
+                onChange={(event) =>
+                  setUsageForm((current) => ({
+                    ...current,
+                    usage_date: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Application method
+              <input
+                value={usageForm.application_method}
+                onChange={(event) =>
+                  setUsageForm((current) => ({
+                    ...current,
+                    application_method: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-gray-700">
+              Status
+              <input
+                value={usageForm.status}
+                onChange={(event) =>
+                  setUsageForm((current) => ({
+                    ...current,
+                    status: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-gray-700 sm:col-span-2">
+              Usage notes
+              <textarea
+                rows={3}
+                value={usageForm.usage_notes}
+                onChange={(event) =>
+                  setUsageForm((current) => ({
+                    ...current,
+                    usage_notes: event.target.value,
+                  }))
+                }
+                className={inputClass}
+              />
+            </label>
+          </div>
+          <p className="text-xs text-gray-500">
+            Changing the input or quantity will append reversing and replacement
+            movements to the stock ledger; existing movement history is retained.
+          </p>
+          <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
+            <button
+              type="button"
+              onClick={backToRecords}
+              className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+            >
+              Back
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving || availableInputs.length === 0 || employees.length === 0}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#076935] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+            >
+              {isSaving && <LoaderCircle className="animate-spin" size={15} />}
+              {isSaving ? "Saving…" : "Save input usage"}
+            </button>
+          </div>
+        </form>
+      ) : isLoading ? (
+        <div className="flex items-center justify-center gap-2 py-12 text-sm text-gray-500">
+          <LoaderCircle className="animate-spin" size={18} />
+          Loading records…
+        </div>
+      ) : loadError ? (
+        <div className="space-y-3 py-8 text-center">
+          <p role="alert" className="text-sm text-red-700">
+            {loadError}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="rounded-lg border border-gray-200 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          >
+            Try again
+          </button>
+        </div>
+      ) : type === "harvests" ? (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={openNewHarvest}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#076935] px-3 py-2 text-sm font-bold text-white"
+            >
+              <Plus size={15} />
+              Record harvest
+            </button>
+          </div>
+          {activeHarvests.length === 0 ? (
+            <p className="py-8 text-center text-sm text-gray-500">
+              No harvest records for this crop plan yet.
+            </p>
+          ) : (
+            <div className="max-h-[65vh] overflow-auto">
+              <table className="w-full min-w-[720px] text-left text-sm">
+                <thead className="sticky top-0 bg-gray-50 text-xs uppercase text-gray-500">
+                  <tr>
+                    <th className="px-3 py-3 font-semibold">Date</th>
+                    <th className="px-3 py-3 font-semibold">Quantity</th>
+                    <th className="px-3 py-3 font-semibold">Yield</th>
+                    <th className="px-3 py-3 font-semibold">Status</th>
+                    <th className="px-3 py-3 font-semibold">Notes</th>
+                    <th className="px-3 py-3 text-right font-semibold">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {activeHarvests.map((harvest) => (
+                    <tr key={harvest.id}>
+                      <td className="whitespace-nowrap px-3 py-3">
+                        {formatDate(harvest.harvest_date)}
+                      </td>
+                      <td className="px-3 py-3">
+                        {harvest.harvest_quantity ?? "—"}{" "}
+                        {harvest.yield_unit || ""}
+                      </td>
+                      <td className="px-3 py-3">
+                        {harvest.harvested_yield ?? "—"}{" "}
+                        {harvest.harvest_unit || ""}
+                      </td>
+                      <td className="px-3 py-3 capitalize">
+                        {harvest.status || "harvested"}
+                      </td>
+                      <td className="max-w-[200px] truncate px-3 py-3 text-gray-600">
+                        {harvest.notes || harvest.harvest_quality || "—"}
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openEditHarvest(harvest)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                        >
+                          <Pencil size={13} />
+                          Edit
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={openNewUsage}
+              disabled={availableInputs.length === 0 || employees.length === 0}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#076935] px-3 py-2 text-sm font-bold text-white disabled:opacity-50"
+            >
+              <Plus size={15} />
+              Record input usage
+            </button>
+          </div>
+          {availableInputs.length === 0 && (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              No farm inputs are registered for this crop plan’s farm.
+            </p>
+          )}
+          {employees.length === 0 && (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              Add an employee before recording input usage.
+            </p>
+          )}
+          {activeUsages.length === 0 ? (
+            <p className="py-8 text-center text-sm text-gray-500">
+              No input usage records for this crop plan yet.
+            </p>
+          ) : (
+            <div className="max-h-[65vh] overflow-auto">
+              <table className="w-full min-w-[780px] text-left text-sm">
+                <thead className="sticky top-0 bg-gray-50 text-xs uppercase text-gray-500">
+                  <tr>
+                    <th className="px-3 py-3 font-semibold">Date</th>
+                    <th className="px-3 py-3 font-semibold">Input</th>
+                    <th className="px-3 py-3 font-semibold">Quantity</th>
+                    <th className="px-3 py-3 font-semibold">Employee</th>
+                    <th className="px-3 py-3 font-semibold">Method / notes</th>
+                    <th className="px-3 py-3 font-semibold">Status</th>
+                    <th className="px-3 py-3 text-right font-semibold">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {activeUsages.map((usage) => {
+                    const input = farmInputs.find(
+                      (item) =>
+                        String(item.id) === String(usage.farm_input_id),
+                    );
+                    const employee = employees.find(
+                      (item) =>
+                        String(item.id) === String(usage.employee_id),
+                    );
+                    return (
+                      <tr key={usage.id}>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          {formatDate(usage.usage_date)}
+                        </td>
+                        <td className="px-3 py-3">
+                          {input?.input_name || "Input unavailable"}
+                        </td>
+                        <td className="px-3 py-3">
+                          {usage.quantity_used} {input?.input_unit || ""}
+                        </td>
+                        <td className="px-3 py-3">
+                          {employee?.fullname || "Employee unavailable"}
+                        </td>
+                        <td className="max-w-[200px] truncate px-3 py-3 text-gray-600">
+                          {usage.application_method || usage.usage_notes || "—"}
+                        </td>
+                        <td className="px-3 py-3 capitalize">
+                          {usage.status || "used"}
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openEditUsage(usage)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                          >
+                            <Pencil size={13} />
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
