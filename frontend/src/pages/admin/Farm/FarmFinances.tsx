@@ -50,9 +50,18 @@ interface BudgetRecord {
   budget_name: string;
   total_budget: number | string;
   allocated_inputs: number | string;
+  allocated_seeds: number | string;
+  allocated_organic_manure: number | string;
+  allocated_fertilizer: number | string;
+  allocated_pesticides: number | string;
+  allocated_fungicides: number | string;
   allocated_labor: number | string;
   allocated_equipment: number | string;
   allocated_other: number | string;
+  allocated_insurance: number | string;
+  allocated_training_visits: number | string;
+  allocated_irrigation: number | string;
+  allocated_mulching: number | string;
 }
 
 interface ExpenseRecord {
@@ -139,9 +148,18 @@ interface BudgetForm {
   budget_name: string;
   total_budget: string;
   allocated_inputs: string;
+  allocated_seeds: string;
+  allocated_organic_manure: string;
+  allocated_fertilizer: string;
+  allocated_pesticides: string;
+  allocated_fungicides: string;
   allocated_labor: string;
   allocated_equipment: string;
   allocated_other: string;
+  allocated_insurance: string;
+  allocated_training_visits: string;
+  allocated_irrigation: string;
+  allocated_mulching: string;
 }
 
 interface ExpenseForm {
@@ -180,7 +198,67 @@ interface RevenueForm {
 type FinanceTab = "budgets" | "expenses" | "revenues";
 type RecordKind = FinanceTab;
 
-const expenseCategories = ["Labor", "Inputs", "Equipment", "Utilities", "Other"];
+const inputBudgetAllocations = [
+  {
+    field: "allocated_seeds",
+    category: "Seeds/Seedlings",
+    label: "Seeds/seedlings",
+  },
+  {
+    field: "allocated_organic_manure",
+    category: "Organic Manure/Compost",
+    label: "Organic manure/compost",
+  },
+  {
+    field: "allocated_fertilizer",
+    category: "Fertilizer",
+    label: "Fertilizer",
+  },
+  {
+    field: "allocated_pesticides",
+    category: "Pesticides",
+    label: "Pesticides",
+  },
+  {
+    field: "allocated_fungicides",
+    category: "Fungicides",
+    label: "Fungicides",
+  },
+] as const;
+const additionalBudgetAllocations = [
+  {
+    field: "allocated_insurance",
+    category: "Insurance",
+    label: "Allocated for Insurance (RWF)",
+  },
+  {
+    field: "allocated_training_visits",
+    category: "Training/Visits",
+    label: "Allocated for Training/Visits (RWF)",
+  },
+  {
+    field: "allocated_irrigation",
+    category: "Irrigation",
+    label: "Allocated for Irrigation (RWF)",
+  },
+  {
+    field: "allocated_mulching",
+    category: "Mulching",
+    label: "Allocated for Mulching (gusasira imyaka) (RWF)",
+  },
+] as const;
+const inputExpenseCategories = inputBudgetAllocations.map(
+  ({ category }) => category,
+);
+const expenseCategories = [
+  "Labor",
+  "Inputs",
+  ...inputExpenseCategories,
+  ...additionalBudgetAllocations.map(({ category }) => category),
+  "Equipment",
+  "Utilities",
+  "Other",
+];
 const paymentMethods = [
   "Cash",
   "Bank Transfer",
@@ -192,6 +270,15 @@ const paymentMethods = [
 const expenseColors: Record<string, string> = {
   Labor: "#076935",
   Inputs: "#f59e0b",
+  "Seeds/Seedlings": "#f59e0b",
+  "Organic Manure/Compost": "#a3a3a3",
+  Fertilizer: "#eab308",
+  Pesticides: "#ef4444",
+  Fungicides: "#8b5cf6",
+  Insurance: "#6366f1",
+  "Training/Visits": "#14b8a6",
+  Irrigation: "#0ea5e9",
+  Mulching: "#84cc16",
   Equipment: "#0ea5e9",
   Utilities: "#64748b",
   Other: "#a3a3a3",
@@ -245,6 +332,19 @@ function budgetAllocationForCategory(
   budget: BudgetRecord,
   category: string,
 ): number {
+  const inputAllocation = inputBudgetAllocations.find(
+    (allocation) => allocation.category === category,
+  );
+  if (inputAllocation) {
+    return numberValue(budget[inputAllocation.field]);
+  }
+  const additionalAllocation = additionalBudgetAllocations.find(
+    (allocation) => allocation.category === category,
+  );
+  if (additionalAllocation) {
+    return numberValue(budget[additionalAllocation.field]);
+  }
+
   switch (category) {
     case "Labor":
       return numberValue(budget.allocated_labor);
@@ -264,16 +364,22 @@ function budgetCategorySpent(
   excludingExpenseId?: number | string | null,
 ): number {
   return expenses
-    .filter(
-      (expense) =>
+    .filter((expense) => {
+      const matchesCategory =
+        category === "Inputs"
+          ? ["Inputs", ...inputExpenseCategories].includes(expense.category)
+          : ["Utilities", "Other"].includes(category)
+            ? ["Utilities", "Other"].includes(expense.category)
+            : expense.category === category;
+
+      return (
         String(expense.budget_id) === String(budgetId) &&
-        (["Utilities", "Other"].includes(category)
-          ? ["Utilities", "Other"].includes(expense.category)
-          : expense.category === category) &&
+        matchesCategory &&
         !isEmergencyExpense(expense.is_emergency) &&
         (excludingExpenseId == null ||
-          String(expense.id) !== String(excludingExpenseId)),
-    )
+          String(expense.id) !== String(excludingExpenseId))
+      );
+    })
     .reduce((total, expense) => total + numberValue(expense.amount), 0);
 }
 
@@ -284,9 +390,18 @@ function createBudgetForm(): BudgetForm {
     budget_name: "",
     total_budget: "",
     allocated_inputs: "0",
+    allocated_seeds: "0",
+    allocated_organic_manure: "0",
+    allocated_fertilizer: "0",
+    allocated_pesticides: "0",
+    allocated_fungicides: "0",
     allocated_labor: "0",
     allocated_equipment: "0",
     allocated_other: "0",
+    allocated_insurance: "0",
+    allocated_training_visits: "0",
+    allocated_irrigation: "0",
+    allocated_mulching: "0",
   };
 }
 
@@ -725,10 +840,23 @@ export default function FarmFinances() {
   const selectedBudgetRemaining = selectedExpenseBudget
     ? selectedExpenseBudget.allocated - selectedExpenseBudget.spent
     : null;
+  const selectedInputsRemaining =
+    selectedExpenseBudget &&
+    inputExpenseCategories.includes(expenseForm.category)
+      ? numberValue(selectedExpenseBudget.budget.allocated_inputs) -
+        budgetCategorySpent(
+          expenses,
+          selectedExpenseBudget.budget.id,
+          "Inputs",
+          editingId,
+        )
+      : null;
   const expenseExceedsAllocation =
     !expenseForm.is_emergency &&
     selectedBudgetRemaining !== null &&
-    numberValue(expenseForm.amount) > selectedBudgetRemaining;
+    (numberValue(expenseForm.amount) > selectedBudgetRemaining ||
+      (selectedInputsRemaining !== null &&
+        numberValue(expenseForm.amount) > selectedInputsRemaining));
 
   const closeForm = () => {
     setActiveForm(null);
@@ -759,9 +887,18 @@ export default function FarmFinances() {
       budget_name: budget.budget_name,
       total_budget: String(budget.total_budget),
       allocated_inputs: String(budget.allocated_inputs),
+      allocated_seeds: String(budget.allocated_seeds ?? 0),
+      allocated_organic_manure: String(budget.allocated_organic_manure ?? 0),
+      allocated_fertilizer: String(budget.allocated_fertilizer ?? 0),
+      allocated_pesticides: String(budget.allocated_pesticides ?? 0),
+      allocated_fungicides: String(budget.allocated_fungicides ?? 0),
       allocated_labor: String(budget.allocated_labor),
       allocated_equipment: String(budget.allocated_equipment),
       allocated_other: String(budget.allocated_other),
+      allocated_insurance: String(budget.allocated_insurance ?? 0),
+      allocated_training_visits: String(budget.allocated_training_visits ?? 0),
+      allocated_irrigation: String(budget.allocated_irrigation ?? 0),
+      allocated_mulching: String(budget.allocated_mulching ?? 0),
     });
     setActiveForm("budgets");
   };
@@ -814,11 +951,21 @@ export default function FarmFinances() {
 
   const saveBudget = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const allocations =
-      numberValue(budgetForm.allocated_inputs) +
-      numberValue(budgetForm.allocated_labor) +
-      numberValue(budgetForm.allocated_equipment) +
-      numberValue(budgetForm.allocated_other);
+    const allocations = [
+      budgetForm.allocated_inputs,
+      budgetForm.allocated_labor,
+      budgetForm.allocated_equipment,
+      budgetForm.allocated_other,
+      ...additionalBudgetAllocations.map(({ field }) => budgetForm[field]),
+    ].reduce((total, amount) => total + numberValue(amount), 0);
+    const inputBreakdown = inputBudgetAllocations.reduce(
+      (total, { field }) => total + numberValue(budgetForm[field]),
+      0,
+    );
+    if (inputBreakdown > numberValue(budgetForm.allocated_inputs) + 0.001) {
+      toast.error("Input item allocations cannot exceed the Inputs allocation.");
+      return;
+    }
     if (allocations > numberValue(budgetForm.total_budget)) {
       toast.error("Allocated funds cannot exceed the total budget.");
       return;
@@ -876,6 +1023,22 @@ export default function FarmFinances() {
           `This expense exceeds the remaining ${expenseForm.category} allocation of ${formatRwf(Math.max(remaining, 0))}.`,
         );
         return;
+      }
+      if (inputExpenseCategories.includes(expenseForm.category)) {
+        const inputsRemaining =
+          numberValue(selectedBudget.budget.allocated_inputs) -
+          budgetCategorySpent(
+            expenses,
+            selectedBudget.budget.id,
+            "Inputs",
+            editingId,
+          );
+        if (numberValue(expenseForm.amount) > inputsRemaining) {
+          toast.error(
+            `This expense exceeds the remaining overall Inputs allocation of ${formatRwf(Math.max(inputsRemaining, 0))}.`,
+          );
+          return;
+        }
       }
     }
 
@@ -1052,21 +1215,43 @@ export default function FarmFinances() {
           label: "Labor",
           allocated: numberValue(viewedBudget.allocated_labor),
           spent: budgetCategorySpent(expenses, viewedBudget.id, "Labor"),
+          details: [],
         },
         {
           label: "Inputs",
           allocated: numberValue(viewedBudget.allocated_inputs),
           spent: budgetCategorySpent(expenses, viewedBudget.id, "Inputs"),
+          details: inputBudgetAllocations.map((allocation) => ({
+            ...allocation,
+            allocated: numberValue(viewedBudget[allocation.field]),
+            spent: budgetCategorySpent(
+              expenses,
+              viewedBudget.id,
+              allocation.category,
+            ),
+          })),
         },
+        ...additionalBudgetAllocations.map((allocation) => ({
+          label: allocation.category,
+          allocated: numberValue(viewedBudget[allocation.field]),
+          spent: budgetCategorySpent(
+            expenses,
+            viewedBudget.id,
+            allocation.category,
+          ),
+          details: [],
+        })),
         {
           label: "Equipment",
           allocated: numberValue(viewedBudget.allocated_equipment),
           spent: budgetCategorySpent(expenses, viewedBudget.id, "Equipment"),
+          details: [],
         },
         {
           label: "Other / Utilities",
           allocated: numberValue(viewedBudget.allocated_other),
           spent: budgetCategorySpent(expenses, viewedBudget.id, "Other"),
+          details: [],
         },
       ]
     : [];
@@ -1834,14 +2019,72 @@ export default function FarmFinances() {
               />
             </Field>
             <div className="hidden sm:block" />
+            <details className="rounded-xl border border-gray-200 p-4 sm:col-span-2">
+              <summary className="cursor-pointer font-semibold text-gray-900">
+                <span>Allocated for Inputs</span>
+                <span className="ml-2 text-sm font-medium text-gray-500">
+                  {formatRwf(budgetForm.allocated_inputs)}
+                </span>
+              </summary>
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Allocated for Inputs total (RWF)">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={budgetForm.allocated_inputs}
+                    onChange={(event) =>
+                      setBudgetForm((form) => ({
+                        ...form,
+                        allocated_inputs: event.target.value,
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </Field>
+                {inputBudgetAllocations.map(({ field, label }) => (
+                  <Field key={field} label={`${label} allocation (RWF)`}>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={budgetForm[field]}
+                      onChange={(event) =>
+                        setBudgetForm((form) => ({
+                          ...form,
+                          [field]: event.target.value,
+                        }))
+                      }
+                      className={inputClass}
+                    />
+                  </Field>
+                ))}
+              </div>
+            </details>
             {(
               [
-                ["allocated_inputs", "Allocated for Inputs (RWF)"],
                 ["allocated_labor", "Allocated for Labor (RWF)"],
                 ["allocated_equipment", "Allocated for Equipment (RWF)"],
                 ["allocated_other", "Allocated for Other (RWF)"],
               ] as const
             ).map(([field, label]) => (
+              <Field key={field} label={label}>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={budgetForm[field]}
+                  onChange={(event) =>
+                    setBudgetForm((form) => ({
+                      ...form,
+                      [field]: event.target.value,
+                    }))
+                  }
+                  className={inputClass}
+                />
+              </Field>
+            ))}
+            {additionalBudgetAllocations.map(({ field, label }) => (
               <Field key={field} label={label}>
                 <input
                   type="number"
@@ -2063,12 +2306,24 @@ export default function FarmFinances() {
                 }
                 className={inputClass}
               />
-              {expenseExceedsAllocation && selectedBudgetRemaining !== null && (
-                <p className="mt-1 text-xs font-medium text-red-700" role="alert">
-                  This is above the remaining {expenseForm.category} allocation
-                  of {formatRwf(Math.max(selectedBudgetRemaining, 0))}. Reduce
-                  the amount to continue; budget overruns are blocked.
-                </p>
+              {expenseExceedsAllocation && (
+                <div className="mt-1 space-y-1 text-xs font-medium text-red-700" role="alert">
+                  {selectedBudgetRemaining !== null &&
+                    numberValue(expenseForm.amount) > selectedBudgetRemaining && (
+                      <p>
+                        This is above the remaining {expenseForm.category} allocation
+                        of {formatRwf(Math.max(selectedBudgetRemaining, 0))}.
+                      </p>
+                    )}
+                  {selectedInputsRemaining !== null &&
+                    numberValue(expenseForm.amount) > selectedInputsRemaining && (
+                      <p>
+                        This also exceeds the remaining overall Inputs allocation
+                        of {formatRwf(Math.max(selectedInputsRemaining, 0))}.
+                      </p>
+                    )}
+                  <p>Reduce the amount to continue; budget overruns are blocked.</p>
+                </div>
               )}
             </Field>
             <Field label="Payment method *">
@@ -2568,6 +2823,34 @@ export default function FarmFinances() {
                         style={{ width: `${Math.min(usage, 100)}%` }}
                       />
                     </div>
+                    {section.label === "Inputs" && (
+                      <details className="mt-4 border-t border-gray-100 pt-3">
+                        <summary className="cursor-pointer text-sm font-semibold text-[#076935]">
+                          Allocated for Inputs breakdown
+                        </summary>
+                        <div className="mt-3 space-y-2">
+                          {section.details.map((detail) => (
+                            <div
+                              key={detail.field}
+                              className="rounded-lg bg-gray-50 px-3 py-2 text-sm"
+                            >
+                              <div className="flex justify-between gap-3">
+                                <span className="font-medium text-gray-700">
+                                  {detail.label}
+                                </span>
+                                <span className="text-gray-900">
+                                  {formatRwf(detail.allocated)}
+                                </span>
+                              </div>
+                              <div className="mt-1 flex justify-between gap-3 text-xs text-gray-500">
+                                <span>Spent</span>
+                                <span>{formatRwf(detail.spent)}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    )}
                     {section.label === "Other / Utilities" && (
                       <p className="mt-2 text-xs text-gray-500">
                         Utilities and Other expenses share this allocation.

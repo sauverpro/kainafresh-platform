@@ -56,6 +56,9 @@ class FarmBudgetController extends FarmFinanceController
         $payload = array_intersect_key($data, array_flip([
             'farm_id', 'budget_year', 'budget_name', 'total_budget',
             'allocated_inputs', 'allocated_labor', 'allocated_equipment', 'allocated_other',
+            'allocated_seeds', 'allocated_organic_manure', 'allocated_fertilizer',
+            'allocated_pesticides', 'allocated_fungicides', 'allocated_insurance',
+            'allocated_training_visits', 'allocated_irrigation', 'allocated_mulching',
         ]));
         if (!$payload) {
             $this->jsonResponse(['success' => false, 'message' => 'No budget fields provided'], 422);
@@ -110,6 +113,15 @@ class FarmBudgetController extends FarmFinanceController
             'allocated_labor',
             'allocated_equipment',
             'allocated_other',
+            'allocated_seeds',
+            'allocated_organic_manure',
+            'allocated_fertilizer',
+            'allocated_pesticides',
+            'allocated_fungicides',
+            'allocated_insurance',
+            'allocated_training_visits',
+            'allocated_irrigation',
+            'allocated_mulching',
         ];
         $amounts = [];
         foreach ($amountFields as $field) {
@@ -123,10 +135,26 @@ class FarmBudgetController extends FarmFinanceController
             $amounts[$field] = round((float) $value, 2);
         }
 
+        $inputBreakdown = $amounts['allocated_seeds']
+            + $amounts['allocated_organic_manure']
+            + $amounts['allocated_fertilizer']
+            + $amounts['allocated_pesticides']
+            + $amounts['allocated_fungicides'];
+        if ($inputBreakdown > $amounts['allocated_inputs'] + 0.001) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Input item allocations cannot exceed the Inputs allocation.',
+            ], 422);
+        }
+
         $allocations = $amounts['allocated_inputs']
             + $amounts['allocated_labor']
             + $amounts['allocated_equipment']
-            + $amounts['allocated_other'];
+            + $amounts['allocated_other']
+            + $amounts['allocated_insurance']
+            + $amounts['allocated_training_visits']
+            + $amounts['allocated_irrigation']
+            + $amounts['allocated_mulching'];
         if ($allocations > $amounts['total_budget'] + 0.001) {
             $this->jsonResponse([
                 'success' => false,

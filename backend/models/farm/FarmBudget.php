@@ -12,9 +12,18 @@ class FarmBudget extends Model
         'budget_name',
         'total_budget',
         'allocated_inputs',
+        'allocated_seeds',
+        'allocated_organic_manure',
+        'allocated_fertilizer',
+        'allocated_pesticides',
+        'allocated_fungicides',
         'allocated_labor',
         'allocated_equipment',
         'allocated_other',
+        'allocated_insurance',
+        'allocated_training_visits',
+        'allocated_irrigation',
+        'allocated_mulching',
     ];
 
     public function farm($budgetId)

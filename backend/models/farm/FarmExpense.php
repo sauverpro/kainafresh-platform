@@ -52,11 +52,21 @@ class FarmExpense extends Model
     public function budgetCategorySpent($budgetId, $category, $excludingExpenseId = null)
     {
         $sharedOtherAllocation = in_array($category, ['Utilities', 'Other'], true);
+        $inputAllocation = $category === 'Inputs';
         $sql = 'SELECT COALESCE(SUM(`amount`), 0) AS `total`
                 FROM `farm_expenses`
                 WHERE `budget_id` = ? AND `is_emergency` = 0';
         if ($sharedOtherAllocation) {
             $sql .= " AND `category` IN ('Utilities', 'Other')";
+        } elseif ($inputAllocation) {
+            $sql .= " AND `category` IN (
+                'Inputs',
+                'Seeds/Seedlings',
+                'Organic Manure/Compost',
+                'Fertilizer',
+                'Pesticides',
+                'Fungicides'
+            )";
         } else {
             $sql .= ' AND `category` = ?';
         }
@@ -65,9 +75,9 @@ class FarmExpense extends Model
         }
 
         $statement = $this->db->prepare($sql);
-        if ($sharedOtherAllocation && $excludingExpenseId !== null) {
+        if (($sharedOtherAllocation || $inputAllocation) && $excludingExpenseId !== null) {
             $statement->bind_param('ii', $budgetId, $excludingExpenseId);
-        } elseif ($sharedOtherAllocation) {
+        } elseif ($sharedOtherAllocation || $inputAllocation) {
             $statement->bind_param('i', $budgetId);
         } elseif ($excludingExpenseId !== null) {
             $statement->bind_param('isi', $budgetId, $category, $excludingExpenseId);

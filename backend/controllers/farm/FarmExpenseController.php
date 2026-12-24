@@ -6,7 +6,22 @@ class FarmExpenseController extends FarmFinanceController
     private $budgetModel;
     private $employeeModel;
 
-    private $categories = ['Labor', 'Inputs', 'Equipment', 'Utilities', 'Other'];
+    private $categories = [
+        'Labor',
+        'Inputs',
+        'Seeds/Seedlings',
+        'Organic Manure/Compost',
+        'Fertilizer',
+        'Pesticides',
+        'Fungicides',
+        'Insurance',
+        'Training/Visits',
+        'Irrigation',
+        'Mulching',
+        'Equipment',
+        'Utilities',
+        'Other',
+    ];
     private $paymentMethods = ['Cash', 'Bank Transfer', 'Mobile Money', 'Card', 'Credit', 'Other'];
 
     public function __construct()
@@ -164,6 +179,15 @@ class FarmExpenseController extends FarmFinanceController
             $allocationField = [
                 'Labor' => 'allocated_labor',
                 'Inputs' => 'allocated_inputs',
+                'Seeds/Seedlings' => 'allocated_seeds',
+                'Organic Manure/Compost' => 'allocated_organic_manure',
+                'Fertilizer' => 'allocated_fertilizer',
+                'Pesticides' => 'allocated_pesticides',
+                'Fungicides' => 'allocated_fungicides',
+                'Insurance' => 'allocated_insurance',
+                'Training/Visits' => 'allocated_training_visits',
+                'Irrigation' => 'allocated_irrigation',
+                'Mulching' => 'allocated_mulching',
                 'Equipment' => 'allocated_equipment',
                 'Utilities' => 'allocated_other',
                 'Other' => 'allocated_other',
@@ -184,6 +208,32 @@ class FarmExpenseController extends FarmFinanceController
                         strtolower($category)
                     ),
                 ], 422);
+            }
+            if (in_array($category, [
+                'Seeds/Seedlings',
+                'Organic Manure/Compost',
+                'Fertilizer',
+                'Pesticides',
+                'Fungicides',
+            ], true)) {
+                $inputsSpent = $this->expenseModel->budgetCategorySpent(
+                    $budgetId,
+                    'Inputs',
+                    $excludingExpenseId
+                );
+                $inputsRemaining = max(
+                    0,
+                    (float) $budget['allocated_inputs'] - $inputsSpent
+                );
+                if ($amount > $inputsRemaining + 0.001) {
+                    $this->jsonResponse([
+                        'success' => false,
+                        'message' => sprintf(
+                            'This budget has only RWF %s remaining for all Inputs.',
+                            number_format($inputsRemaining, 2)
+                        ),
+                    ], 422);
+                }
             }
         }
 
