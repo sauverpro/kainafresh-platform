@@ -247,7 +247,7 @@ const additionalBudgetAllocations = [
     label: "Allocated for Mulching (gusasira imyaka) (RWF)",
   },
 ] as const;
-const inputExpenseCategories = inputBudgetAllocations.map(
+const inputExpenseCategories: string[] = inputBudgetAllocations.map(
   ({ category }) => category,
 );
 const expenseCategories = [
