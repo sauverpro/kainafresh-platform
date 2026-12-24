@@ -1074,7 +1074,24 @@ export default function FarmProfile() {
               </div>
               {renderInput("zone_size", "Zone size (hectares)", "number")}
               {renderInput("current_crop", "Current crop")}
-              {renderInput("soil_type", "Soil type")}
+              <div>
+                <label className="text-xs font-bold text-gray-700">Soil type</label>
+                <select
+                  value={form.soil_type}
+                  onChange={(event) => updateForm("soil_type", event.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">Select a soil type</option>
+                  <option value="clay">Clay Soil</option>
+                  <option value="sandy">Sandy Soil</option>
+                  <option value="silt">Silt Soil</option>
+                  {/* marsh soil */}
+                  <option value="marsh">Marsh Soil</option>
+                  <option value="peaty">Peaty Soil</option>
+                  <option value="chalk">Chalk Soil</option>
+                  <option value="loam">Loam Soil</option>
+                </select>
+              </div>
               <div>
                 <label className="text-xs font-bold text-gray-700">Status</label>
                 <select
