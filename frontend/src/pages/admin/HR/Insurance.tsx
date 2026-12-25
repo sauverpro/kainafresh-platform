@@ -828,10 +828,13 @@ export default function Insurance() {
                 className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935] focus:ring-1 focus:ring-[#076935]"
               >
                 <option value="">Select type...</option>
-                <option value="Health">Health</option>
                 <option value="Life">Life</option>
-                <option value="Accident">Accident</option>
-                <option value="Property/Crop">Property/Crop</option>
+            <option value="Death">Death</option>
+            <option value="Temporary Disability">Temporary Disability</option>
+            <option value="Permanent Disability">Permanent Disability</option>
+            <option value="Medical Expenses">Medical Expenses</option>
+            {/* funeral expenses */}
+            <option value="Funeral Expenses">Funeral Expenses</option>
               </select>
             </div>
           </div>
@@ -967,7 +970,7 @@ export default function Insurance() {
             <button
               type="button"
               onClick={() => setIsAddOpen(false)}
-              className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition"
+                className="inline-flex items-center gap-2 rounded-xl border border-gray-300 px-5 py-2.5 text-sm font-bold text-gray-700 hover:bg-gray-100 transition disabled:opacity-60"
             >
               Cancel
             </button>
@@ -1201,7 +1204,7 @@ export default function Insurance() {
                 type="button"
                 onClick={closeEditModal}
                 disabled={savingEdit}
-                className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl border border-gray-300 px-5 py-2.5 text-sm font-bold text-gray-700 hover:bg-gray-100 transition disabled:opacity-60"
               >
                 Cancel
               </button>

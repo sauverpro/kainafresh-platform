@@ -577,7 +577,7 @@ export default function HealthSafety() {
         onClose={() => setIsAddOpen(false)}
         size="lg"
         title={
-          <div className="text-white font-bold text-lg bg-[#DC2626] -m-5 p-4 rounded-t-xl flex items-center gap-2">
+          <div className="text-white font-bold text-lg bg-[#076935] -m-5 p-4 rounded-t-xl flex items-center gap-2">
             <Activity size={20} /> Report Incident
           </div>
         }
@@ -592,7 +592,7 @@ export default function HealthSafety() {
                 required
                 value={form.emp_id}
                 onChange={(e) => setForm({ ...form, emp_id: e.target.value })}
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#DC2626]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               >
                 <option value="">Select...</option>
                 {employeeOptions.map((emp) => (
@@ -613,7 +613,7 @@ export default function HealthSafety() {
                 onChange={(e) =>
                   setForm({ ...form, incident_date: e.target.value })
                 }
-                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#DC2626]"
+                className="w-full rounded-xl border border-gray-300 p-2.5 text-sm font-medium outline-none focus:border-[#076935]"
               />
             </div>
           </div>
@@ -742,7 +742,7 @@ export default function HealthSafety() {
             <button
               type="button"
               onClick={() => setIsAddOpen(false)}
-              className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#055028]"
+              className="rounded-xl border border-gray-300 px-5 py-2.5 font-bold disabled:opacity-60"
             >
               Cancel
             </button>
@@ -947,7 +947,7 @@ export default function HealthSafety() {
                 type="button"
                 onClick={closeEditModal}
                 disabled={savingEdit}
-                className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition disabled:opacity-60"
+                className="rounded-xl border border-gray-300 px-5 py-2.5 font-bold disabled:opacity-60"
               >
                 Cancel
               </button>
@@ -1023,7 +1023,7 @@ export default function HealthSafety() {
                 type="button"
                 onClick={closeDeleteModal}
                 disabled={deleting}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl border border-gray-300 px-5 py-2.5 text-sm font-bold text-gray-700 hover:bg-gray-100 transition disabled:opacity-60"
               >
                 <X size={15} /> Cancel
               </button>

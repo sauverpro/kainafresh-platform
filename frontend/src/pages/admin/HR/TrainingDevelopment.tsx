@@ -851,7 +851,7 @@ export default function TrainingDevelopment() {
             <button
               type="button"
               onClick={() => setIsAddOpen(false)}
-              className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#055028]"
+              className="rounded-xl border border-gray-300 px-5 py-2.5 font-bold disabled:opacity-60"
             >
               Cancel
             </button>
@@ -1115,7 +1115,7 @@ export default function TrainingDevelopment() {
                 type="button"
                 onClick={closeEditModal}
                 disabled={savingEdit}
-                className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition disabled:opacity-60"
+                className="rounded-xl border border-gray-300 px-5 py-2.5 font-bold disabled:opacity-60"
               >
                 Cancel
               </button>
@@ -1189,7 +1189,7 @@ export default function TrainingDevelopment() {
                 type="button"
                 onClick={closeDeleteModal}
                 disabled={deleting}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#055028] transition disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl border border-gray-300 px-5 py-2.5 text-sm font-bold text-gray-700 hover:bg-gray-100 transition disabled:opacity-60"
               >
                 <X size={15} /> Cancel
               </button>

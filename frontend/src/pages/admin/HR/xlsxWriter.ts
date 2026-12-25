@@ -28,8 +28,6 @@ interface Sheet {
     style?: Style;
     /** Values offered in a drop-down list. */
     choices?: string[];
-    /** Also accept values that are not in the list. */
-    allowOther?: boolean;
   }[];
   freezeHeader?: boolean;
 }
@@ -87,11 +85,11 @@ function cellXml({ value, style = "normal" }: SheetCell, reference: string): str
 export function createXlsx(sheets: Sheet[]): Blob {
   const lists: string[][] = [];
   const sheetXml = (sheet: Sheet) => {
-    const validations = sheet.columns.flatMap(({ choices, allowOther }, index) => {
+    const validations = sheet.columns.flatMap(({ choices }, index) => {
       if (!choices?.length) return [];
       const list = columnName(lists.push(choices) - 1);
       const column = columnName(index);
-      return `<dataValidation type="list" allowBlank="1" showErrorMessage="${allowOther ? 0 : 1}" errorTitle="Not in the list" error="Choose a value from the list." sqref="${column}2:${column}${LAST_CHOICE_ROW}"><formula1>Lists!$${list}$1:$${list}$${choices.length}</formula1></dataValidation>`;
+      return `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Not in the list" error="Choose a value from the list." sqref="${column}2:${column}${LAST_CHOICE_ROW}"><formula1>Lists!$${list}$1:$${list}$${choices.length}</formula1></dataValidation>`;
     });
     const view = sheet.freezeHeader
       ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'

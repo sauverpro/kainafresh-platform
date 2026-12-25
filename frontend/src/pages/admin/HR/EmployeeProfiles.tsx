@@ -16,6 +16,7 @@ import {
   UserX,
   Trash2,
   Loader2,
+  Lock,
 } from "lucide-react";
 import { usePageTitle } from "../../../hooks/usePageTitle";
 import Modal from "../../../components/ui/Modal";
@@ -879,7 +880,7 @@ export default function EmployeeProfiles() {
                       <span>{emp.phone}</span>
                     </div>
                     <div className="flex items-center gap-2 text-gray-600 font-medium">
-                      <Phone size={13} className="text-gray-400 shrink-0" />
+                      <Lock size={13} className="text-gray-400 shrink-0" />
                       <span>{emp.nid}</span>
                     </div>
                   </div>
@@ -1106,7 +1107,7 @@ export default function EmployeeProfiles() {
                 placeholder={suggestedEmail(form.first_name, form.last_name) || "first.last@kainafresh.rw"}
               />
               <p className="mt-1 text-[11px] text-gray-500">
-                Leave empty to create it from the name.
+                Leave empty to create it from the name.like first.last@kainafresh.rw
               </p>
             </div>
             <div>
@@ -1231,9 +1232,7 @@ export default function EmployeeProfiles() {
                   <option value="Expired">Expired</option>
                   <option value="Renewed">Renewed</option>
                 </select>
-                <p className="mt-1 text-[11px] text-gray-500">
-                  Shown as Expiring Soon or Expired automatically once the end date is within 30 days or has passed.
-                </p>
+               
               </div>
 
               <div>
@@ -1372,7 +1371,7 @@ export default function EmployeeProfiles() {
                   className="mt-1 w-full rounded-md border border-gray-300 p-2.5 outline-none focus:border-[#076935]"
                 />
                 <p className="mt-1 text-[11px] text-gray-500">
-                  Leave empty to create it from the name.
+                  Leave empty to create it from the name. like first.last@kainafresh.rw
                 </p>
               </div>
 
@@ -1536,9 +1535,7 @@ export default function EmployeeProfiles() {
                     <option value="Expired">Expired</option>
                     <option value="Renewed">Renewed</option>
                   </select>
-                  <p className="mt-1 text-[11px] text-gray-500">
-                    Shown as Expiring Soon or Expired automatically once the end date is within 30 days or has passed.
-                  </p>
+                
                 </div>
 
                 <div>

@@ -909,7 +909,7 @@ export default function Performance() {
                 setEditingReview(null);
               }}
               disabled={savingReview || Boolean(editingReview && processingReviewId === editingReview.id)}
-              className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#055028] disabled:opacity-60"
+              className="rounded-xl border border-gray-300 px-5 py-2.5 font-bold disabled:opacity-60"
             >
               Cancel
             </button>
@@ -1067,7 +1067,7 @@ export default function Performance() {
                 savingDisciplinary ||
                 Boolean(editingDisciplinary && processingDisciplinaryId === editingDisciplinary.id)
               }
-              className="rounded-xl border border-[#076935] bg-[#076935] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#055028] disabled:opacity-60"
+              className="rounded-xl border border-gray-300 px-5 py-2.5 font-bold disabled:opacity-60"
             >
               Cancel
             </button>

@@ -440,7 +440,7 @@ export default function LeaveManagement() {
             <button
               type="submit"
               disabled={creating}
-              className="inline-flex items-center rounded-xl bg-[#FFC107] px-6 py-2.5 font-bold text-gray-900 disabled:opacity-60"
+              className="inline-flex items-center rounded-xl bg-[#076935] px-6 py-2.5 font-bold text-white disabled:opacity-60"
             >
               {creating && <Loader2 className="mr-2 animate-spin" size={16} />}
               {creating ? "Submitting…" : "Submit Request"}

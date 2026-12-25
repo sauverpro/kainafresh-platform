@@ -127,7 +127,7 @@ export default function EmployeeImportModal({
           <p className="flex items-center gap-2 text-amber-900">
             <FileSpreadsheet size={16} className="shrink-0 text-[#F39927]" />
             {employees.length > 0
-              ? "The template shows one of your employees as an example, with their real details. The import skips that row."
+              ? "The template shows one of your employees as an example"
               : "Fill in the template, then choose the file below."}
           </p>
           <button
@@ -159,7 +159,7 @@ export default function EmployeeImportModal({
             {fileName || "Choose an Excel or CSV file"}
           </span>
           <span className="text-gray-500">
-            .xlsx or .csv, up to 500 employees. Nothing is saved until you confirm.
+            .xlsx or .csv, up to 500 employees.
           </span>
         </label>
 

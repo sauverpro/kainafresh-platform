@@ -79,7 +79,7 @@ const COLUMNS: Column[] = [
   {
     header: "Department",
     field: "department",
-    help: "Choose from the list, or type a new name to create that department",
+    help: "Type an existing department (listed below) or a new one, which the import creates",
     example: (employee) => employee.department,
   },
   {
@@ -365,6 +365,9 @@ export function createEmployeeTemplate(employees: Employee[], departments: strin
       { value: "How to fill it in", style: "header" },
     ],
     ...COLUMNS.map((column) => [{ value: column.header }, { value: column.help }]),
+    [],
+    [{ value: "Existing departments", style: "header" }],
+    ...departments.map((department): SheetCell[] => [{ value: department }]),
   ];
 
   return createXlsx([
@@ -374,11 +377,7 @@ export function createEmployeeTemplate(employees: Employee[], departments: strin
       columns: COLUMNS.map((column) => ({
         width: Math.max(column.header.length + 5, column.kind === "nid" ? 22 : 18),
         style: column.kind === "date" ? "date" : column.kind === "amount" ? "number" : "text",
-        choices:
-          column.field === "department"
-            ? departments
-            : column.options && Object.keys(column.options),
-        allowOther: column.field === "department",
+        choices: column.options && Object.keys(column.options),
       })),
       freezeHeader: true,
     },
