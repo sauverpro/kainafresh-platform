@@ -941,6 +941,7 @@ employee_profiles
 ├── status                   (default: 'active')
 │   ── Emergency contact ──
 ├── emergency_person_name    (nullable)
+├── emergency_relationship   (nullable)
 ├── emergency_phone_number   (nullable)
 │   ── Probation ──
 ├── probation_end_date       (nullable, date)
@@ -949,6 +950,7 @@ employee_profiles
 │   ── Documents / contracts ──
 ├── appointment_letter_ref   (nullable)
 ├── contract_ref             (nullable)
+├── contract_status          (active, expiring_soon, expired, renewed)
 ├── contract_end_date        (nullable, date)
 │   ── Termination ──
 ├── termination_date         (nullable, date)
@@ -964,6 +966,7 @@ employee_profiles
 | GET    | `/api/employees` 🔒      | List employees (with `department_name`) |
 | GET    | `/api/employees/{id}` 🔒 | Get an employee                         |
 | POST   | `/api/employees` 🔒      | Create an employee                      |
+| POST   | `/api/employees/import` 🔒 | Import up to 500 employees (admin only; `dry_run` checks without saving; missing departments are created) |
 | PUT    | `/api/employees/{id}` 🔒 | Update an employee (partial)            |
 | DELETE | `/api/employees/{id}` 🔒 | Delete an employee                      |
 
@@ -972,6 +975,8 @@ All routes require auth because the table holds personal data. There is no role 
 Files: [controllers/HR/EmployeeProfileController.php](controllers/HR/EmployeeProfileController.php), [models/HR/EmployeeProfile.php](models/HR/EmployeeProfile.php), migration `*_create_employee_profiles_table.php`.
 
 #### List filters
+
+An empty `email` on create, or sent empty on update, is filled with `first.last@kainafresh.rw`, with a number added when it is already used. This does not create a mailbox. Run the `20261225001000` migration first.
 
 `GET /api/employees` accepts optional query parameters, which can be combined:
 

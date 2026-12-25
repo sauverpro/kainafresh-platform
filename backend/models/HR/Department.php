@@ -75,6 +75,33 @@ class Department extends Model
     }
 
     /**
+     * Generate a unique department code, e.g. "IT Department" -> "KF-DID-482".
+     */
+    public function generateCode($name)
+    {
+        $initials = '';
+
+        foreach (preg_split('/\s+/', trim($name)) as $word) {
+            $word = preg_replace('/[^A-Za-z]/', '', $word);
+
+            if ($word !== '') {
+                $initials .= strtoupper($word[0]);
+            }
+        }
+
+        if ($initials === '') {
+            $initials = 'X';
+        }
+
+        do {
+            $random = str_pad((string) random_int(0, 999), 3, '0', STR_PAD_LEFT);
+            $code = "KF-D{$initials}-{$random}";
+        } while ($this->codeExists($code));
+
+        return $code;
+    }
+
+    /**
      * Create a department.
      */
     public function createDepartment($data)

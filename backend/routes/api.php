@@ -577,6 +577,14 @@ $router->addRoute(
     'auth'
 );
 
+// Import employees from a spreadsheet
+$router->addRoute(
+    'POST',
+    '/api/employees/import',
+    'EmployeeProfileController@import',
+    'admin'
+);
+
 // Update employee
 $router->addRoute(
     'PUT',

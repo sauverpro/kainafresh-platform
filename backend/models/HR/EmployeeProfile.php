@@ -21,6 +21,7 @@ class EmployeeProfile extends Model
         'employment_type',
         'salary_rwf',
         'emergency_person_name',
+        'emergency_relationship',
         'emergency_phone_number',
         'supervisor',
         'status',
@@ -30,6 +31,7 @@ class EmployeeProfile extends Model
         'appointment_letter_ref',
         'contract_ref',
         'contract_end_date',
+        'contract_status',
         'termination_date',
         'termination_reason',
     ];
@@ -117,12 +119,12 @@ class EmployeeProfile extends Model
     }
 
     /**
-     * Check whether a value is already used in a unique column,
+     * Check whether another employee already uses a value,
      * ignoring the given employee id (used on update).
      */
     public function valueExists($column, $value, $excludeId = null)
     {
-        if (!in_array($column, ['emp_number', 'nid'], true)) {
+        if (!in_array($column, ['emp_number', 'nid', 'email'], true)) {
             return false;
         }
 
@@ -149,6 +151,18 @@ class EmployeeProfile extends Model
         $result = $stmt->get_result();
 
         return $result->num_rows > 0;
+    }
+
+    /** The employee with this employee number or national ID, or null. */
+    public function findByIdentity($empNumber, $nid)
+    {
+        $stmt = $this->db->prepare(
+            "SELECT * FROM `{$this->table}` WHERE emp_number = ? OR nid = ? ORDER BY emp_number = ? DESC LIMIT 1"
+        );
+        $stmt->bind_param('sss', $empNumber, $nid, $empNumber);
+        $stmt->execute();
+
+        return $this->fetchOne($stmt->get_result());
     }
 
     /**

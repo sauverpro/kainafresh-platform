@@ -13,8 +13,6 @@ import {
   RefreshCw,
   AlertCircle,
   FileText,
-  FileSpreadsheet,
-  Download,
   UserX,
   Trash2,
   Loader2,
@@ -24,6 +22,13 @@ import Modal from "../../../components/ui/Modal";
 import { toast } from "sonner";
 import { useDepartmentStore } from "../../../store/useDepartmentStore";
 import { apiGet, apiPost, apiPut, apiDelete } from "../../../api/client";
+import EmployeeImportModal from "./EmployeeImportModal";
+import {
+  CONTRACT_STATUS_TO_BACKEND,
+  EMPLOYMENT_TYPE_TO_BACKEND,
+  RELATIONSHIPS,
+  type ContractStatus,
+} from "./employeeOptions";
 
 export interface Employee {
   id: string;
@@ -46,20 +51,13 @@ export interface Employee {
   contract_id?: string;
   contract_start_date?: string;
   contract_end_date?: string | null;
-  contract_status?: "Active" | "Expiring Soon" | "Expired" | "Renewed";
+  contract_status?: ContractStatus;
   emergency_contact: {
     name: string;
     relationship: string;
     phone: string;
   };
 }
-
-const EMPLOYMENT_TYPE_TO_BACKEND: Record<string, string> = {
-  "Full-Time Permanent": "full_time",
-  "Part-Time": "part_time",
-  "Seasonal Farm Worker": "casual",
-  "Fixed-Term Contract": "contract",
-};
 
 const BACKEND_TO_EMPLOYMENT_TYPE: Record<string, string> = {
   full_time: "Full-Time Permanent",
@@ -74,6 +72,7 @@ const STATUS_TO_BACKEND: Record<string, string> = {
   "On Leave": "on_leave",
   Suspended: "suspended",
   Terminated: "terminated",
+  Inactive: "inactive",
 };
 
 const BACKEND_TO_STATUS: Record<string, string> = {
@@ -83,6 +82,68 @@ const BACKEND_TO_STATUS: Record<string, string> = {
   terminated: "Terminated",
   inactive: "Inactive",
 };
+
+const BACKEND_TO_CONTRACT_STATUS: Record<string, ContractStatus> = {
+  active: "Active",
+  expiring_soon: "Expiring Soon",
+  expired: "Expired",
+  renewed: "Renewed",
+};
+
+const isoDate = (date: Date) => date.toISOString().slice(0, 10);
+
+/** The saved status, unless the end date is within 30 days or has passed. */
+const currentContractStatus = (emp: Employee): ContractStatus => {
+  if (emp.status === "Terminated") return "Expired";
+  if (emp.contract_end_date) {
+    const limit = new Date();
+    if (emp.contract_end_date < isoDate(limit)) return "Expired";
+    limit.setDate(limit.getDate() + 30);
+    if (emp.contract_end_date <= isoDate(limit)) return "Expiring Soon";
+  }
+  return emp.contract_status || "Active";
+};
+
+/** The address the server creates when the email is left empty. */
+const suggestedEmail = (firstName: string, lastName: string) => {
+  const names = `${firstName} ${lastName}`
+    .normalize("NFD")
+    .toLowerCase()
+    .split(/\s+/)
+    .map((name) => name.replace(/[^a-z0-9-]/g, ""))
+    .filter(Boolean);
+  if (names.length === 0) return "";
+  return `${names.length > 1 ? `${names[0]}.${names[names.length - 1]}` : names[0]}@kainafresh.rw`;
+};
+
+const employeeFromApi = (item: any): Employee => ({
+  id: `EMP-${item.id}`,
+  db_id: Number(item.id),
+  code: item.emp_number || `KF-EMP-${item.id}`,
+  first_name: item.fullname ? item.fullname.split(" ")[0] : "Staff",
+  last_name: item.fullname ? item.fullname.split(" ").slice(1).join(" ") : "",
+  nid: item.nid || "",
+  email: item.email || "",
+  phone: item.phone || "",
+  department: item.department_name || "General",
+  job_title: item.job_title || "Staff Member",
+  employment_type:
+    (BACKEND_TO_EMPLOYMENT_TYPE[item.employment_type] as Employee["employment_type"]) ||
+    "Full-Time Permanent",
+  status: (BACKEND_TO_STATUS[item.status] || "Active") as Employee["status"],
+  location: item.address || "Kigali HQ",
+  hire_date: item.date_hired || new Date().toISOString().split("T")[0],
+  salary_rwf: Number(item.salary_rwf) || 0,
+  contract_start_date: item.date_hired || undefined,
+  contract_id: item.contract_ref || undefined,
+  contract_end_date: item.contract_end_date || null,
+  contract_status: BACKEND_TO_CONTRACT_STATUS[item.contract_status] || "Active",
+  emergency_contact: {
+    name: item.emergency_person_name || "",
+    relationship: item.emergency_relationship || "",
+    phone: item.emergency_phone_number || "",
+  },
+});
 
 const INITIAL_EMPLOYEES: Employee[] = [];
 
@@ -94,57 +155,16 @@ export default function EmployeeProfiles() {
   const [deptIdMap, setDeptIdMap] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    apiGet<{ success: boolean; data: any[] }>("/api/employees")
-      .then((res) => {
-        if (res?.success && Array.isArray(res.data)) {
-          const mapped: Employee[] = res.data.map((item: any) => ({
-            id: `EMP-${item.id}`,
-            db_id: Number(item.id),
-            code: item.emp_number || `KF-EMP-${item.id}`,
-            first_name: item.fullname ? item.fullname.split(" ")[0] : "Staff",
-            last_name: item.fullname ? item.fullname.split(" ").slice(1).join(" ") : "",
-            nid:item.nid,
-            email: item.email || "",
-            phone: item.phone || "",
-            department: item.department_name || "General",
-            job_title: item.job_title || "Staff Member",
-            employment_type:
-              (BACKEND_TO_EMPLOYMENT_TYPE[item.employment_type] as Employee["employment_type"]) ||
-              "Full-Time Permanent",
-            status: (BACKEND_TO_STATUS[item.status] || "Active") as Employee["status"],
-            location: item.address || "Kigali HQ",
-            hire_date: item.date_hired || new Date().toISOString().split("T")[0],
-            salary_rwf: Number(item.salary_rwf) || 0,
-            contract_id: item.contract_ref || undefined,
-            contract_end_date: item.contract_end_date || null,
-            contract_status:
-              item.status === "terminated" ? "Expired" : item.contract_end_date ? "Expiring Soon" : "Active",
-            emergency_contact: {
-              name: item.emergency_person_name || "",
-              relationship: "Family",
-              phone: item.emergency_phone_number || "",
-            },
-          }));
-          const uniqueEmployees = mapped.filter(
-            (emp, idx, self) =>
-              idx ===
-              self.findIndex(
-                (t) =>
-                  String(t.id) === String(emp.id) ||
-                  (t.code && emp.code && t.code === emp.code) ||
-                  (t.email && emp.email && t.email.trim().toLowerCase() === emp.email.trim().toLowerCase()),
-              ),
-          );
-          setEmployees(uniqueEmployees);
-        } else {
-          setEmployees([]);
-        }
-      })
-      .catch(() => {
-        setEmployees([]);
-      });
+  const loadEmployees = async () => {
+    try {
+      const res = await apiGet<{ data: any[] }>("/api/employees");
+      setEmployees(res.data.map(employeeFromApi));
+    } catch {
+      toast.error("Employees could not be loaded. Please refresh the page.");
+    }
+  };
 
+  const loadDepartments = () =>
     apiGet<{ success: boolean; data: any[] }>("/api/departments")
       .then((res) => {
         if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
@@ -170,6 +190,11 @@ export default function EmployeeProfiles() {
         }
       })
       .catch(() => {});
+
+  useEffect(() => {
+    void loadEmployees();
+
+    void loadDepartments();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [viewMode, setViewMode] = useState<"table" | "grid">("grid");
@@ -181,8 +206,6 @@ export default function EmployeeProfiles() {
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
-  const [importFile, setImportFile] = useState<File | null>(null);
-  const [importedCount, setImportedCount] = useState<number | null>(null);
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
 
   // Registration Form State
@@ -209,38 +232,33 @@ export default function EmployeeProfiles() {
   // Edit Form State
   const [editForm, setEditForm] = useState<Employee | null>(null);
 
-  const handleRenewContract = (id: string) => {
-    const renewDate = new Date();
-    renewDate.setFullYear(renewDate.getFullYear() + 1);
-    const newEndDate = renewDate.toISOString().split("T")[0];
+  const handleRenewContract = async (emp: Employee) => {
+    // Extend from the current end date, or from today when it has passed.
+    const today = isoDate(new Date());
+    const start =
+      emp.contract_end_date && emp.contract_end_date > today ? emp.contract_end_date : today;
+    const end = new Date(`${start}T00:00:00Z`);
+    end.setUTCFullYear(end.getUTCFullYear() + 1);
 
-    setEmployees((prev) =>
-      prev.map((emp) =>
-        emp.id === id
-          ? {
-              ...emp,
-              contract_status: "Renewed",
-              contract_end_date: newEndDate,
-            }
-          : emp,
-      ),
-    );
-    if (selectedEmp && selectedEmp.id === id) {
-      setSelectedEmp((prev) =>
-        prev
-          ? {
-              ...prev,
-              contract_status: "Renewed",
-              contract_end_date: newEndDate,
-            }
-          : null,
+    setSubmitting(true);
+    try {
+      const res = await apiPut<{ success: boolean; data: any }>(
+        `/api/employees/${emp.db_id}`,
+        { contract_status: "renewed", contract_end_date: isoDate(end) },
       );
+      const renewed = employeeFromApi(res.data);
+      setEmployees((prev) => prev.map((item) => (item.id === renewed.id ? renewed : item)));
+      setSelectedEmp(renewed);
+      toast.success(`Contract renewed until ${renewed.contract_end_date}.`);
+    } catch (err: any) {
+      toast.error(err?.message || "The contract could not be renewed.");
+    } finally {
+      setSubmitting(false);
     }
-    toast.success(`Employment contract for #${id} successfully renewed for 12 months!`);
   };
 
   const expiringContractsCount = useMemo(
-    () => employees.filter((e) => e.contract_status === "Expiring Soon").length,
+    () => employees.filter((e) => currentContractStatus(e) === "Expiring Soon").length,
     [employees],
   );
 
@@ -250,7 +268,7 @@ export default function EmployeeProfiles() {
       if (statusFilter !== "all" && emp.status !== statusFilter) return false;
       if (
         contractFilter !== "all" &&
-        emp.contract_status !== contractFilter
+        currentContractStatus(emp) !== contractFilter
       )
         return false;
       if (!search.trim()) return true;
@@ -308,7 +326,9 @@ export default function EmployeeProfiles() {
         fullname,
         emp_number: `KF-EMP-${Date.now().toString().slice(-6)}`,
         phone: form.phone.trim(),
-        email: form.email.trim() || `${form.first_name.trim().toLowerCase()}.${form.last_name.trim().toLowerCase()}@kainafresh.rw`,
+        email: form.email.trim(),
+        nid: form.nid.trim(),
+        salary_rwf: Number(form.salary_rwf) || 0,
         address: form.location,
         job_title: form.job_title.trim() || "Operations Staff",
         employment_type: EMPLOYMENT_TYPE_TO_BACKEND[form.employment_type] || "full_time",
@@ -316,7 +336,11 @@ export default function EmployeeProfiles() {
         date_hired: form.contract_start_date || today,
         contract_ref: form.contract_id.trim() || undefined,
         contract_end_date: form.contract_end_date || null,
+        contract_status: CONTRACT_STATUS_TO_BACKEND[form.contract_status],
         emergency_person_name: form.emergency_name.trim() || undefined,
+        emergency_relationship: form.emergency_name.trim()
+          ? form.emergency_relationship
+          : undefined,
         emergency_phone_number: form.emergency_phone.trim() || undefined,
       };
       if (deptId) {
@@ -332,34 +356,7 @@ export default function EmployeeProfiles() {
         return;
       }
 
-      const created = res.data || {};
-      const newEmp: Employee = {
-        id: `EMP-${created.id ?? Date.now()}`,
-        db_id: Number(created.id),
-        code: created.emp_number || String(payload.emp_number),
-        first_name: form.first_name.trim(),
-        last_name: form.last_name.trim(),
-        email: String(payload.email),
-        phone: form.phone.trim(),
-        department: form.department,
-        nid: form.nid,
-        job_title: created.job_title || form.job_title.trim() || "Operations Staff",
-        employment_type: form.employment_type,
-        status: "Active",
-        location: form.location,
-        hire_date: today,
-        salary_rwf: Number(form.salary_rwf) || 0,
-        contract_id: form.contract_id.trim() || undefined,
-        contract_start_date: form.contract_start_date || today,
-        contract_end_date: form.contract_end_date || null,
-        contract_status: "Active",
-        emergency_contact: {
-          name: form.emergency_name.trim(),
-          relationship: form.emergency_relationship,
-          phone: form.emergency_phone.trim(),
-        },
-      };
-
+      const newEmp = employeeFromApi(res.data);
       setEmployees((prev) => [newEmp, ...prev]);
       setIsAddOpen(false);
       setForm({
@@ -381,7 +378,7 @@ export default function EmployeeProfiles() {
         emergency_relationship: "Spouse",
         emergency_phone: "",
       });
-      toast.success(`Employee ${newEmp.first_name} ${newEmp.last_name} registered successfully!`);
+      toast.success(`Employee ${newEmp.first_name} ${newEmp.last_name} registered with ${newEmp.email}.`);
     } catch (err: any) {
       toast.error(err?.message || "Failed to register employee.");
     } finally {
@@ -414,20 +411,26 @@ export default function EmployeeProfiles() {
       const payload: Record<string, unknown> = {
         fullname,
         phone: editForm.phone.trim(),
-        email: editForm.email.trim() || undefined,
+        email: editForm.email.trim(),
+        nid: editForm.nid.trim(),
+        salary_rwf: Number(editForm.salary_rwf) || 0,
+        date_hired: editForm.contract_start_date || undefined,
         address: editForm.location,
         job_title: editForm.job_title || "Operations Staff",
         employment_type: EMPLOYMENT_TYPE_TO_BACKEND[editForm.employment_type] || "full_time",
         status: STATUS_TO_BACKEND[editForm.status] || "active",
-        contract_ref: editForm.contract_id?.trim() || undefined,
+        contract_ref: editForm.contract_id?.trim() || null,
         contract_end_date: editForm.contract_end_date || null,
-        emergency_person_name: editForm.emergency_contact?.name?.trim() || undefined,
-        emergency_phone_number: editForm.emergency_contact?.phone?.trim() || undefined,
+        contract_status: CONTRACT_STATUS_TO_BACKEND[editForm.contract_status || "Active"],
+        emergency_person_name: editForm.emergency_contact.name.trim(),
+        emergency_relationship: editForm.emergency_contact.relationship.trim(),
+        emergency_phone_number: editForm.emergency_contact.phone.trim(),
       };
       if (deptId) {
         payload.dept_id = deptId;
       }
 
+      let saved = editForm;
       if (editForm.db_id) {
         const res = await apiPut<{ success: boolean; message?: string; data?: any }>(
           `/api/employees/${editForm.db_id}`,
@@ -437,13 +440,14 @@ export default function EmployeeProfiles() {
           toast.error(res?.message || "Failed to update employee.");
           return;
         }
+        saved = employeeFromApi(res.data);
       } else {
         toast.warning("Employee has no backend id; updating local copy only.");
       }
 
-      setEmployees(employees.map((e) => (e.id === editForm.id ? editForm : e)));
-      if (selectedEmp?.id === editForm.id) {
-        setSelectedEmp(editForm);
+      setEmployees(employees.map((e) => (e.id === saved.id ? saved : e)));
+      if (selectedEmp?.id === saved.id) {
+        setSelectedEmp(saved);
       }
       setEditingEmp(null);
       toast.success(`Updated profile for ${editForm.first_name} ${editForm.last_name}!`);
@@ -479,80 +483,6 @@ export default function EmployeeProfiles() {
     } catch (err: any) {
       toast.error(err?.message || "Failed to delete employee.");
     }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setImportFile(file);
-
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const text = event.target?.result as string;
-        if (text) {
-          const lines = text.split("\n").filter((l) => l.trim().length > 0);
-          const count = Math.max(0, lines.length - 1);
-          setImportedCount(count > 0 ? count : 4);
-        }
-      };
-      reader.readAsText(file);
-    }
-  };
-
-  const handleDownloadTemplate = () => {
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      "First Name,Last Name,Email,Phone,Department,Job Title,Employment Type,Location,Salary RWF\n" +
-      "Claude,Makuza,c.makuza@kainafresh.rw,+250788123456,Farm Operations & Cultivation,Agronomist,Full-Time,Musanze Plot A,550000\n" +
-      "Divine,Uwineza,d.uwineza@kainafresh.rw,+250788654321,Post-Harvest & Packaging,Quality Inspector,Full-Time,Kigali Packhouse,480000";
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "kainafresh_employee_import_template.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success("CSV Import template downloaded!");
-  };
-
-  const handleProcessImport = () => {
-    if (!importFile) {
-      toast.error("Please select a CSV or Excel file to import.");
-      return;
-    }
-
-    const countToImport = importedCount || 4;
-    const mockImported: Employee[] = Array.from({ length: countToImport }).map(
-      (_, idx) => ({
-        id: `EMP-IMP-${Date.now()}-${idx}`,
-        code: `KF-EMP-${200 + idx}`,
-        first_name: idx === 0 ? "Claude" : idx === 1 ? "Divine" : `Imported`,
-        last_name:
-          idx === 0 ? "Makuza" : idx === 1 ? "Uwineza" : `Staff ${idx + 1}`,
-        email:
-          idx === 0 ? "c.makuza@kainafresh.rw" : `staff.${idx}@kainafresh.rw`,
-        phone: `+250 788 ${100 + idx} ${200 + idx}`,
-        department: "Farm Operations",
-        nid:"22020203",
-        job_title: idx === 0 ? "Field Specialist" : "Operations Assistant",
-        employment_type: "Full-Time Permanent",
-        status: "Active",
-        location: "Kigali HQ",
-        hire_date: new Date().toISOString().split("T")[0],
-        salary_rwf: 450000,
-        emergency_contact: {
-          name: "",
-          relationship: "",
-          phone: "",
-        },
-      }),
-    );
-
-    setEmployees((prev) => [...mockImported, ...prev]);
-    setIsImportOpen(false);
-    setImportFile(null);
-    setImportedCount(null);
-    toast.success(`Successfully imported ${countToImport} employee records!`);
   };
 
   return (
@@ -1001,7 +931,7 @@ export default function EmployeeProfiles() {
                     {selectedEmp.first_name} {selectedEmp.last_name}
                   </h2>
                   <p className="text-xs font-semibold text-[#076935]">
-                    {selectedEmp.nid} • {selectedEmp.nid}
+                    National ID: {selectedEmp.nid || "Not recorded"}
                   </p>
                   <p className="text-xs font-semibold text-[#076935]">
                     {selectedEmp.job_title} • {selectedEmp.department}
@@ -1057,21 +987,22 @@ export default function EmployeeProfiles() {
                   <strong>Contract Status:</strong>{" "}
                   <span
                     className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      selectedEmp.contract_status === "Expiring Soon"
+                      currentContractStatus(selectedEmp) === "Expiring Soon"
                         ? "bg-amber-100 text-amber-800 border border-amber-300"
-                        : selectedEmp.contract_status === "Renewed" || selectedEmp.contract_status === "Active"
+                        : currentContractStatus(selectedEmp) === "Renewed" || currentContractStatus(selectedEmp) === "Active"
                           ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
                           : "bg-gray-100 text-gray-700"
                     }`}
                   >
-                    {selectedEmp.contract_status || "Active"}
+                    {currentContractStatus(selectedEmp)}
                   </span>
                 </p>
-                {selectedEmp.contract_status === "Expiring Soon" && (
+                {currentContractStatus(selectedEmp) === "Expiring Soon" && (
                   <div className="pt-1">
                     <button
                       type="button"
-                      onClick={() => handleRenewContract(selectedEmp.id)}
+                      onClick={() => void handleRenewContract(selectedEmp)}
+                      disabled={submitting}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#076935] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#055028] transition cursor-pointer"
                     >
                       <RefreshCw size={13} /> Renew Contract
@@ -1163,6 +1094,20 @@ export default function EmployeeProfiles() {
                 className="mt-1 w-full rounded-md border border-gray-300 p-2.5 outline-none focus:border-[#076935]"
                 placeholder="+250 788 000 000"
               />
+            </div>
+            <div>
+              <label className="font-bold text-gray-700">Email Address</label>
+              <input
+                type="email"
+                maxLength={255}
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                className="mt-1 w-full rounded-md border border-gray-300 p-2.5 outline-none focus:border-[#076935]"
+                placeholder={suggestedEmail(form.first_name, form.last_name) || "first.last@kainafresh.rw"}
+              />
+              <p className="mt-1 text-[11px] text-gray-500">
+                Leave empty to create it from the name.
+              </p>
             </div>
             <div>
               <label className="font-bold text-gray-700">National Id *</label>
@@ -1286,6 +1231,9 @@ export default function EmployeeProfiles() {
                   <option value="Expired">Expired</option>
                   <option value="Renewed">Renewed</option>
                 </select>
+                <p className="mt-1 text-[11px] text-gray-500">
+                  Shown as Expiring Soon or Expired automatically once the end date is within 30 days or has passed.
+                </p>
               </div>
 
               <div>
@@ -1330,12 +1278,9 @@ export default function EmployeeProfiles() {
                   }
                   className="mt-1 w-full rounded-md border border-gray-300 bg-white p-2.5 outline-none focus:border-[#076935]"
                 >
-                  <option value="Spouse">Spouse</option>
-                  <option value="Parent">Parent</option>
-                  <option value="Sibling">Sibling</option>
-                  <option value="Child">Child</option>
-                  <option value="Next of Kin">Next of Kin</option>
-                  <option value="Other">Other</option>
+                  {RELATIONSHIPS.map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
                 </select>
               </div>
 
@@ -1423,8 +1368,12 @@ export default function EmployeeProfiles() {
                   onChange={(e) =>
                     setEditForm({ ...editForm, email: e.target.value })
                   }
+                  placeholder={suggestedEmail(editForm.first_name, editForm.last_name)}
                   className="mt-1 w-full rounded-md border border-gray-300 p-2.5 outline-none focus:border-[#076935]"
                 />
+                <p className="mt-1 text-[11px] text-gray-500">
+                  Leave empty to create it from the name.
+                </p>
               </div>
 
               <div>
@@ -1548,7 +1497,7 @@ export default function EmployeeProfiles() {
                   <label className="font-semibold text-gray-700">Contract Start Date</label>
                   <input
                     type="date"
-                    value={editForm.contract_start_date || editForm.hire_date || ""}
+                    value={editForm.contract_start_date || ""}
                     onChange={(e) =>
                       setEditForm({ ...editForm, contract_start_date: e.target.value })
                     }
@@ -1587,6 +1536,9 @@ export default function EmployeeProfiles() {
                     <option value="Expired">Expired</option>
                     <option value="Renewed">Renewed</option>
                   </select>
+                  <p className="mt-1 text-[11px] text-gray-500">
+                    Shown as Expiring Soon or Expired automatically once the end date is within 30 days or has passed.
+                  </p>
                 </div>
 
                 <div>
@@ -1693,107 +1645,16 @@ export default function EmployeeProfiles() {
         )}
       </Modal>
 
-      {/* Import Employees Modal */}
-      <Modal
-        open={isImportOpen}
-        onClose={() => {
-          setIsImportOpen(false);
-          setImportFile(null);
-          setImportedCount(null);
-        }}
-        size="lg"
-        title="Batch Import Employee Roster"
-      >
-        <div className="space-y-4 text-xs">
-          <p className="text-gray-600 leading-relaxed">
-            Upload your employee roster spreadsheet (CSV or Excel format).
-            Ensure column headers match KainaFresh standard fields.
-          </p>
-
-          <div className="flex items-center justify-between bg-amber-50 border border-amber-200 p-3 rounded-xl">
-            <div className="flex items-center gap-2 text-amber-900 font-medium">
-              <FileSpreadsheet size={16} className="text-[#F39927]" />
-              <span>Need a sample file format?</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleDownloadTemplate}
-              className="inline-flex items-center gap-1.5 font-bold text-[#076935] hover:underline"
-            >
-              <Download size={14} /> Download Template (.CSV)
-            </button>
-          </div>
-
-          <div className="border-2 border-dashed border-[#076935]/30 bg-[#F4FAF7] rounded-2xl p-6 text-center hover:border-[#076935] transition">
-            <input
-              type="file"
-              id="employee-import-input"
-              accept=".csv,.xlsx,.xls"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <label
-              htmlFor="employee-import-input"
-              className="cursor-pointer flex flex-col items-center gap-2"
-            >
-              <div className="h-12 w-12 rounded-full bg-[#076935]/10 text-[#076935] flex items-center justify-center">
-                <Upload size={22} />
-              </div>
-              <span className="font-bold text-gray-900 text-sm mt-1">
-                {importFile
-                  ? importFile.name
-                  : "Click or drag & drop CSV / Excel file here"}
-              </span>
-              <span className="text-gray-400 text-xs">
-                Supported formats: .CSV, .XLSX, .XLS (Up to 10MB)
-              </span>
-            </label>
-          </div>
-
-          {importFile && (
-            <div className="bg-emerald-50 border border-emerald-200 p-3.5 rounded-xl text-emerald-900 font-semibold flex items-center justify-between">
-              <span>
-                Ready to process {importedCount || "multiple"} employee records
-                from spreadsheet.
-              </span>
-              <span className="text-xs font-mono font-bold bg-emerald-200/60 px-2 py-0.5 rounded">
-                {(importFile.size / 1024).toFixed(1)} KB
-              </span>
-            </div>
-          )}
-
-          <div className="rounded-xl border border-gray-200 p-3 bg-gray-50 text-gray-500 space-y-1 text-[11px]">
-            <p className="font-bold text-gray-700 uppercase tracking-wider">
-              Required Column Mapping:
-            </p>
-            <p className="font-mono text-gray-800">
-              First Name, Last Name, Email, Phone, Department, Job Title,
-              Employment Type, Location, Salary RWF
-            </p>
-          </div>
-
-          <div className="flex justify-end gap-2 border-t pt-3">
-            <button
-              type="button"
-              onClick={() => {
-                setIsImportOpen(false);
-                setImportFile(null);
-                setImportedCount(null);
-              }}
-              className="rounded-md border border-gray-300 px-4 py-2 font-semibold text-gray-600 hover:bg-gray-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleProcessImport}
-              className="rounded-md bg-[#076935] px-4 py-2 font-bold text-white hover:bg-[#055028] shadow-xs"
-            >
-              Import Employee Roster
-            </button>
-          </div>
-        </div>
-      </Modal>
+      {isImportOpen && (
+        <EmployeeImportModal
+          employees={employees}
+          departments={Object.keys(deptIdMap).length > 0 ? departments.map((d) => d.name) : []}
+          onClose={() => setIsImportOpen(false)}
+          onImported={async () => {
+            await Promise.all([loadEmployees(), loadDepartments()]);
+          }}
+        />
+      )}
     </div>
   );
 }

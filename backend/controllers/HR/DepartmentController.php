@@ -78,7 +78,7 @@ class DepartmentController extends BaseController
 
         $payload = [
             'name' => $name,
-            'dept_code' => $this->generateDeptCode($name),
+            'dept_code' => $this->departmentModel->generateCode($name),
             'HOD_name' => trim($data['HOD_name'] ?? '') ?: null,
             'HOD_email' => $hodEmail ?: null,
             'Dep_description' => trim($data['Dep_description'] ?? '') ?: null,
@@ -215,32 +215,5 @@ class DepartmentController extends BaseController
             'success' => true,
             'message' => 'Department deleted successfully'
         ]);
-    }
-
-    /**
-     * Generate a unique department code, e.g. "IT Department" -> "KF-DID-482".
-     */
-    private function generateDeptCode($name)
-    {
-        $initials = '';
-
-        foreach (preg_split('/\s+/', trim($name)) as $word) {
-            $word = preg_replace('/[^A-Za-z]/', '', $word);
-
-            if ($word !== '') {
-                $initials .= strtoupper($word[0]);
-            }
-        }
-
-        if ($initials === '') {
-            $initials = 'X';
-        }
-
-        do {
-            $random = str_pad((string) random_int(0, 999), 3, '0', STR_PAD_LEFT);
-            $code = "KF-D{$initials}-{$random}";
-        } while ($this->departmentModel->codeExists($code));
-
-        return $code;
     }
 }
