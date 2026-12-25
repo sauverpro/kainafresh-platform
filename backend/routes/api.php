@@ -43,6 +43,12 @@ $router->addRoute('POST', '/api/harvests', 'HarvestController@store', 'auth');
 $router->addRoute('PUT', '/api/harvests/{id}', 'HarvestController@update', 'auth');
 $router->addRoute('DELETE', '/api/harvests/{id}', 'HarvestController@delete', 'auth');
 
+$router->addRoute('GET', '/api/harvest-feedback', 'HarvestFeedbackController@index', 'auth');
+$router->addRoute('GET', '/api/harvest-feedback/{id}', 'HarvestFeedbackController@show', 'auth');
+$router->addRoute('POST', '/api/harvest-feedback', 'HarvestFeedbackController@store', 'auth');
+$router->addRoute('PUT', '/api/harvest-feedback/{id}', 'HarvestFeedbackController@update', 'auth');
+$router->addRoute('DELETE', '/api/harvest-feedback/{id}', 'HarvestFeedbackController@delete', 'auth');
+
 $router->addRoute('GET', '/api/farm-inputs', 'FarmInputController@index', 'auth');
 $router->addRoute('GET', '/api/farm-input-batches', 'FarmInputBatchController@index', 'auth');
 $router->addRoute('GET', '/api/farm-inputs/{id}', 'FarmInputController@show', 'auth');
@@ -104,6 +110,7 @@ $router->addRoute('DELETE', '/api/farm-expenses/{id}', 'FarmExpenseController@de
 $router->addRoute('GET', '/api/farm-revenues', 'FarmRevenueController@index', 'auth');
 $router->addRoute('GET', '/api/farm-revenues/{id}', 'FarmRevenueController@show', 'auth');
 $router->addRoute('POST', '/api/farm-revenues', 'FarmRevenueController@store', 'auth');
+$router->addRoute('POST', '/api/farm-revenues/{id}/delivery-note', 'FarmRevenueController@attachDeliveryNote', 'auth');
 $router->addRoute('PUT', '/api/farm-revenues/{id}', 'FarmRevenueController@update', 'auth');
 $router->addRoute('DELETE', '/api/farm-revenues/{id}', 'FarmRevenueController@delete', 'auth');
 
@@ -328,6 +335,18 @@ $router->addRoute(
     'DELETE',
     '/api/stocks/{id}',
     'StockController@destroy','auth'
+);
+
+$router->addRoute(
+    'GET',
+    '/api/stock-write-offs',
+    'StockWriteOffController@index','auth'
+);
+
+$router->addRoute(
+    'POST',
+    '/api/stocks/{id}/write-offs',
+    'StockWriteOffController@store','auth'
 );
 
 /*

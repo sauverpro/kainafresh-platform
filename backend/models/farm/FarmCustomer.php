@@ -13,6 +13,8 @@ class FarmCustomer extends Model
         'email',
         'address',
         'tin_number',
+        'buyer_market',
+        'buyer_type',
     ];
 
     public function farm($customerId)

@@ -2,6 +2,17 @@
 
 class FarmRevenueController extends FarmFinanceController
 {
+    use SaleDetailsValidation;
+
+    // Allowed delivery note extensions and the real content types they may hold.
+    private const DELIVERY_NOTE_TYPES = [
+        'pdf' => 'application/pdf',
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+    ];
+
     private $revenueModel;
     private $harvestModel;
     private $cropPlanModel;
@@ -53,7 +64,11 @@ class FarmRevenueController extends FarmFinanceController
             $data['farm_customer_id'] = null;
         }
 
-        $payload = $this->validatedPayload($data);
+        // Every customer sale is recorded with its delivery details.
+        $requiresDelivery = $newCustomer !== null
+            || !empty($data['customer_id'])
+            || !empty($data['farm_customer_id']);
+        $payload = $this->validatedPayload($data, $requiresDelivery);
         $revenue = $this->persistRevenue($payload, $newCustomer);
         if (!$revenue) {
             $this->jsonResponse(['success' => false, 'message' => 'Revenue could not be recorded'], 500);
@@ -79,6 +94,8 @@ class FarmRevenueController extends FarmFinanceController
             'farm_id', 'harvest_id', 'customer_id', 'farm_customer_id',
             'revenue_date', 'sale_description', 'quantity_sold', 'unit_price',
             'payment_method', 'invoice_number',
+            'delivery_vehicle_plate', 'delivery_driver_name', 'delivery_driver_id',
+            'delivery_destination', 'delivery_date', 'delivery_time',
         ]));
         if (!$payload) {
             $this->jsonResponse(['success' => false, 'message' => 'No revenue fields provided'], 422);
@@ -113,7 +130,31 @@ class FarmRevenueController extends FarmFinanceController
             $mergedData['farm_customer_id'] = null;
         }
 
-        $payload = $this->validatedPayload($mergedData);
+        // Sales recorded before delivery details existed stay editable.
+        $requiresDelivery = $newCustomer !== null
+            || !empty($existing['delivery_date'])
+            || !empty($existing['delivery_note']);
+        $payload = $this->validatedPayload($mergedData, $requiresDelivery);
+        if (
+            $payload['quantity_sold'] < (float) $existing['quantity_sold'] - 0.0005 &&
+            $payload['quantity_sold'] < (new HarvestRecall())->recalledQuantity($id) - 0.0005
+        ) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Quantity sold cannot be less than the quantity already recalled.',
+            ], 422);
+        }
+        if (
+            $newCustomer === null &&
+            $payload['customer_id'] === null &&
+            $payload['farm_customer_id'] === null &&
+            (new HarvestFeedback())->existsForSale($id)
+        ) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'A sale with harvest feedback must keep its customer.',
+            ], 422);
+        }
         $revenue = $this->persistRevenue($payload, $newCustomer, $id);
         if (!$revenue) {
             $this->jsonResponse(['success' => false, 'message' => 'Revenue could not be updated'], 500);
@@ -132,6 +173,12 @@ class FarmRevenueController extends FarmFinanceController
         $revenue = $id > 0 ? $this->revenueModel->find($id) : null;
         if (!$revenue) {
             $this->jsonResponse(['success' => false, 'message' => 'Revenue record not found'], 404);
+        }
+        if ((new HarvestFeedback())->existsForSale($id)) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'A sale with harvest feedback or a recall cannot be deleted.',
+            ], 409);
         }
         $connection = Database::getInstance()->getConnection();
         $hasHarvestTransaction = !empty($revenue['harvest_id']);
@@ -168,10 +215,91 @@ class FarmRevenueController extends FarmFinanceController
             $this->jsonResponse(['success' => false, 'message' => 'Revenue deletion could not be completed.'], 500);
         }
 
+        if (!empty($revenue['delivery_note'])) {
+            (new UploadHelper())->deleteFile($revenue['delivery_note']);
+        }
+
         $this->jsonResponse(['success' => true, 'message' => 'Revenue record deleted successfully']);
     }
 
-    private function validatedPayload($data)
+    /**
+     * POST /api/farm-revenues/{id}/delivery-note
+     *
+     * Attaches (or replaces) the delivery note, which marks the sale delivered.
+     */
+    public function attachDeliveryNote($id)
+    {
+        $id = (int) $id;
+        $revenue = $id > 0 ? $this->revenueModel->find($id) : null;
+        if (!$revenue) {
+            $this->jsonResponse(['success' => false, 'message' => 'Revenue record not found'], 404);
+        }
+        if (empty($revenue['delivery_date'])) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Add the delivery details to this sale before attaching its delivery note.',
+            ], 422);
+        }
+
+        $file = $_FILES['delivery_note'] ?? null;
+        if (!is_array($file) || !is_string($file['name'] ?? null) || !$this->isDeliveryNoteFile($file)) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Attach the delivery note as a PDF, JPEG, PNG, or WebP file of 5 MB or less.',
+            ], 422);
+        }
+
+        $uploadHelper = new UploadHelper();
+        try {
+            $upload = $uploadHelper->upload(
+                $file,
+                'delivery-notes',
+                array_values(self::DELIVERY_NOTE_TYPES)
+            );
+        } catch (Exception $e) {
+            $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        $updated = $this->revenueModel->update($id, [
+            'delivery_note' => $upload['path'],
+            'delivery_note_name' => mb_substr(basename($file['name']), 0, 255),
+            'delivered_at' => $revenue['delivered_at'] ?: date('Y-m-d H:i:s'),
+        ]);
+        if (!$updated) {
+            $uploadHelper->deleteFile($upload['path']);
+            $this->jsonResponse(['success' => false, 'message' => 'Delivery note could not be saved'], 500);
+        }
+        if (!empty($revenue['delivery_note'])) {
+            $uploadHelper->deleteFile($revenue['delivery_note']);
+        }
+
+        $this->jsonResponse([
+            'success' => true,
+            'message' => 'Delivery note attached. The sale is marked as delivered.',
+            'data' => $updated,
+        ]);
+    }
+
+    /**
+     * Checks the real content as well as the extension, because the browser
+     * controls the reported type and uploads are served from a web folder.
+     */
+    private function isDeliveryNoteFile($file)
+    {
+        $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        if (
+            !isset(self::DELIVERY_NOTE_TYPES[$extension]) ||
+            ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+        ) {
+            return false;
+        }
+
+        return !class_exists('finfo') ||
+            (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name'])
+                === self::DELIVERY_NOTE_TYPES[$extension];
+    }
+
+    private function validatedPayload($data, $requiresDelivery = false)
     {
         $farmId = $this->requireFarm($data['farm_id'] ?? 0);
         $date = $data['revenue_date'] ?? '';
@@ -197,6 +325,7 @@ class FarmRevenueController extends FarmFinanceController
         }
 
         $harvestId = null;
+        $harvest = null;
         if (!empty($data['harvest_id'])) {
             $harvestId = (int) $data['harvest_id'];
             $harvest = $harvestId > 0 ? $this->harvestModel->find($harvestId) : null;
@@ -252,7 +381,11 @@ class FarmRevenueController extends FarmFinanceController
             'total_amount' => round($quantity * $unitPrice, 2),
             'payment_method' => $paymentMethod,
             'invoice_number' => $this->optionalText($data['invoice_number'] ?? null),
-        ];
+        ] + $this->validatedDelivery(
+            $data,
+            $requiresDelivery,
+            $harvest['harvest_date'] ?? null
+        );
     }
 
     private function validatedNewCustomer($data)
@@ -283,7 +416,7 @@ class FarmRevenueController extends FarmFinanceController
             'email' => $email === '' ? null : $email,
             'address' => $this->optionalText($data['address'] ?? null),
             'tin_number' => $this->optionalText($data['tin_number'] ?? null),
-        ];
+        ] + $this->validatedBuyerCategory($data, true);
     }
 
     private function persistRevenue($payload, $newCustomer, $revenueId = null)
@@ -327,6 +460,8 @@ class FarmRevenueController extends FarmFinanceController
                 'email' => $newCustomer['email'],
                 'address' => $newCustomer['address'],
                 'tin_number' => $newCustomer['tin_number'],
+                'buyer_market' => $newCustomer['buyer_market'],
+                'buyer_type' => $newCustomer['buyer_type'],
             ]);
             if (!$customer) {
                 $connection->rollback();

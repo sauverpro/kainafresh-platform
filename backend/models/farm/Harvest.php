@@ -19,6 +19,7 @@ class Harvest extends Model
         'notes',
         'status',
         'harvest_quality',
+        'harvest_reason',
     ];
 
     public function cropPlan($harvestId)

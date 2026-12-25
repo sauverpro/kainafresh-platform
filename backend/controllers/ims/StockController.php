@@ -285,6 +285,12 @@ class StockController extends BaseController
                 'message' => 'Harvest-linked stock must be changed through its harvest record.',
             ], 409);
         }
+        if (!empty($existingStock['harvest_recall_id'])) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Faulty returned stock must be changed through its harvest recall.',
+            ], 409);
+        }
 
         $data = $this->getRequestData();
         $data = array_intersect_key($data, array_flip([
@@ -448,6 +454,12 @@ class StockController extends BaseController
             $this->jsonResponse([
                 'success' => false,
                 'message' => 'Harvest-linked stock must be removed through its harvest record.',
+            ], 409);
+        }
+        if (!empty($existingStock['harvest_recall_id'])) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Faulty returned stock must be removed through its harvest recall.',
             ], 409);
         }
 

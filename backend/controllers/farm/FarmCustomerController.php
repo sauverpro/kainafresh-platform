@@ -2,6 +2,8 @@
 
 class FarmCustomerController extends FarmFinanceController
 {
+    use SaleDetailsValidation;
+
     private $customerModel;
 
     public function __construct()
@@ -28,7 +30,7 @@ class FarmCustomerController extends FarmFinanceController
 
     public function store()
     {
-        $payload = $this->validatedPayload($this->getRequestData());
+        $payload = $this->validatedPayload($this->getRequestData(), true);
         $customer = $this->customerModel->create($payload);
         if (!$customer) {
             $this->jsonResponse(['success' => false, 'message' => 'Farm customer could not be created'], 500);
@@ -52,6 +54,7 @@ class FarmCustomerController extends FarmFinanceController
         $data = $this->getRequestData();
         $fields = array_intersect_key($data, array_flip([
             'farm_id', 'full_name', 'phone', 'email', 'address', 'tin_number',
+            'buyer_market', 'buyer_type',
         ]));
         if (!$fields) {
             $this->jsonResponse(['success' => false, 'message' => 'No customer fields provided'], 422);
@@ -98,7 +101,7 @@ class FarmCustomerController extends FarmFinanceController
         $this->jsonResponse(['success' => true, 'message' => 'Farm customer deleted successfully']);
     }
 
-    private function validatedPayload($data)
+    private function validatedPayload($data, $requiresCategory = false)
     {
         $farmId = $this->requireFarm($data['farm_id'] ?? 0);
         $fullName = trim((string) ($data['full_name'] ?? ''));
@@ -125,6 +128,6 @@ class FarmCustomerController extends FarmFinanceController
             'email' => $email === '' ? null : $email,
             'address' => $this->optionalText($data['address'] ?? null),
             'tin_number' => $tinNumber === '' ? null : $tinNumber,
-        ];
+        ] + $this->validatedBuyerCategory($data, $requiresCategory);
     }
 }

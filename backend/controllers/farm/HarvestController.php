@@ -2,6 +2,8 @@
 
 class HarvestController extends BaseController
 {
+    use SaleDetailsValidation;
+
     private $harvestModel;
     private $cropPlanModel;
     private $cropZoneModel;
@@ -86,11 +88,24 @@ class HarvestController extends BaseController
         $payload = array_intersect_key($data, array_flip([
             'crop_plan_id', 'harvest_date', 'harvest_quantity', 'yield_unit',
             'harvested_yield', 'harvest_unit', 'weather_conditions', 'quality',
-            'harvested_by', 'notes', 'status', 'harvest_quality'
+            'harvested_by', 'notes', 'status', 'harvest_quality', 'harvest_reason'
         ]));
         $payload['crop_plan_id'] = $cropPlanId;
+        $payload['harvest_reason'] = $this->validatedHarvestReason($payload, $cropPlan);
         $this->validateHarvestAmounts($payload);
         $sales = $this->validatedSales($data['sales'] ?? [], $payload);
+        $inventoryPricing = $this->validatedInventoryPricing(
+            $data['inventory_product'] ?? null
+        );
+        if (
+            ($this->yieldQuantity($payload) ?? 0) > 0 &&
+            $inventoryPricing === null
+        ) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Retail and wholesale prices are required for harvested inventory.',
+            ], 422);
+        }
         $hasHarvestImage = isset($_FILES['harvest_image'])
             && (int) ($_FILES['harvest_image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
         if (
@@ -114,6 +129,8 @@ class HarvestController extends BaseController
                 'message' => 'The harvest transaction could not be started.',
             ], 500);
         }
+
+        $this->ensurePlanNotHarvested($connection, $cropPlanId);
 
         $uploadedImage = null;
         $previousProductImage = null;
@@ -166,7 +183,7 @@ class HarvestController extends BaseController
                 'total_amount' => round($sale['quantity_sold'] * $sale['unit_price'], 2),
                 'payment_method' => $sale['payment_method'],
                 'invoice_number' => null,
-            ]);
+            ] + $sale['delivery']);
             if (!$revenue) {
                 $this->failTransaction(
                     $connection,
@@ -183,7 +200,8 @@ class HarvestController extends BaseController
             $product = $this->resolveInventoryProduct(
                 $cropPlan,
                 $payload['harvest_unit'] ?? $payload['yield_unit'] ?? null,
-                $connection
+                $connection,
+                $inventoryPricing
             );
             if (!$product) {
                 $this->failTransaction(
@@ -270,7 +288,7 @@ class HarvestController extends BaseController
         $payload = array_intersect_key($data, array_flip([
             'crop_plan_id', 'harvest_date', 'harvest_quantity', 'yield_unit',
             'harvested_yield', 'harvest_unit', 'weather_conditions', 'quality',
-            'harvested_by', 'notes', 'status', 'harvest_quality'
+            'harvested_by', 'notes', 'status', 'harvest_quality', 'harvest_reason'
         ]));
         if (array_key_exists('crop_plan_id', $payload)) {
             $cropPlanId = (int) $payload['crop_plan_id'];
@@ -299,6 +317,13 @@ class HarvestController extends BaseController
         }
 
         $merged = array_merge($existing, $payload);
+        if (array_intersect_key($payload, array_flip(['crop_plan_id', 'harvest_date', 'harvest_reason']))) {
+            $payload['harvest_reason'] = $this->validatedHarvestReason(
+                $merged,
+                $this->cropPlanModel->find((int) $merged['crop_plan_id'])
+            );
+            $merged['harvest_reason'] = $payload['harvest_reason'];
+        }
         $connection = Database::getInstance()->getConnection();
         if (!$connection->begin_transaction()) {
             $this->jsonResponse([
@@ -312,6 +337,10 @@ class HarvestController extends BaseController
         $lock->execute();
         if (!$lock->get_result()->fetch_assoc()) {
             $this->failTransaction($connection, 'Harvest not found.', 404);
+        }
+
+        if ((int) $merged['crop_plan_id'] !== (int) $existing['crop_plan_id']) {
+            $this->ensurePlanNotHarvested($connection, (int) $merged['crop_plan_id']);
         }
 
         $soldQuantity = $this->soldQuantity($connection, $id);
@@ -492,6 +521,13 @@ class HarvestController extends BaseController
                 409
             );
         }
+        if ((new HarvestFeedback())->existsForHarvest($id)) {
+            $this->failTransaction(
+                $connection,
+                'A harvest with recorded feedback cannot be deleted.',
+                409
+            );
+        }
 
         $stockQuery = $connection->prepare(
             'SELECT `id` FROM `stocks` WHERE `harvest_id` = ? LIMIT 1 FOR UPDATE'
@@ -511,6 +547,66 @@ class HarvestController extends BaseController
         }
 
         $this->jsonResponse(['success' => true, 'message' => 'Harvest deleted successfully']);
+    }
+
+    /**
+     * A reason is mandatory whenever the harvest date differs from the crop
+     * plan's projected harvest date.
+     */
+    private function validatedHarvestReason($harvest, $cropPlan)
+    {
+        $harvestDate = (string) ($harvest['harvest_date'] ?? '');
+        $date = DateTime::createFromFormat('!Y-m-d', $harvestDate);
+        if (!$date || $date->format('Y-m-d') !== $harvestDate) {
+            $this->jsonResponse(['success' => false, 'message' => 'Enter a valid harvest date.'], 422);
+        }
+
+        $reason = trim((string) ($harvest['harvest_reason'] ?? ''));
+        $projectedDate = substr((string) ($cropPlan['harvest_date'] ?? ''), 0, 10);
+        if ($projectedDate !== '' && $harvestDate !== $projectedDate && $reason === '') {
+            $timing = $harvestDate < $projectedDate ? 'before' : 'after';
+            $this->jsonResponse([
+                'success' => false,
+                'message' => "Add a reason for harvesting $timing the projected harvest date ($projectedDate).",
+            ], 422);
+        }
+
+        return $reason === '' ? null : $reason;
+    }
+
+    /**
+     * Rejects a harvest when the crop already has the harvested status, either
+     * on the plan or on one of its harvests. Partial harvests do not count.
+     * Locks the plan so two harvests cannot be saved at the same moment.
+     */
+    private function ensurePlanNotHarvested($connection, $cropPlanId)
+    {
+        $lock = $connection->prepare('SELECT `status` FROM `crop_plans` WHERE `id` = ? FOR UPDATE');
+        $lock->bind_param('i', $cropPlanId);
+        $lock->execute();
+        $plan = $lock->get_result()->fetch_assoc();
+        $statuses = [$plan['status'] ?? 'planned'];
+
+        $query = $connection->prepare(
+            'SELECT `status` FROM `havests` WHERE `crop_plan_id` = ? FOR UPDATE'
+        );
+        $query->bind_param('i', $cropPlanId);
+        $query->execute();
+        $result = $query->get_result();
+        while ($row = $result->fetch_assoc()) {
+            // A harvest saved without a status is shown and treated as harvested.
+            $statuses[] = trim((string) $row['status']) === '' ? 'harvested' : $row['status'];
+        }
+
+        foreach ($statuses as $status) {
+            if (in_array(strtolower(trim((string) $status)), ['harvested', 'completed'], true)) {
+                $this->failTransaction(
+                    $connection,
+                    'This crop has already been harvested and cannot be harvested again.',
+                    409
+                );
+            }
+        }
     }
 
     private function validatedSales($sales, $harvest)
@@ -552,6 +648,9 @@ class HarvestController extends BaseController
                 $this->jsonResponse(['success' => false, 'message' => 'Choose a valid purchaser payment method.'], 422);
             }
 
+            $buyerCategory = $this->validatedBuyerCategory($sale, true);
+            $delivery = $this->validatedDelivery($sale, true, $harvest['harvest_date'] ?? null);
+
             $quantity = round((float) $quantity, 3);
             $totalQuantity += $quantity;
             $validated[] = [
@@ -562,6 +661,9 @@ class HarvestController extends BaseController
                 'quantity_sold' => $quantity,
                 'unit_price' => round((float) $unitPrice, 2),
                 'payment_method' => $paymentMethod,
+                'buyer_market' => $buyerCategory['buyer_market'],
+                'buyer_type' => $buyerCategory['buyer_type'],
+                'delivery' => $delivery,
             ];
         }
 
@@ -627,6 +729,8 @@ class HarvestController extends BaseController
             'phone' => $sale['phone'],
             'address' => $sale['address'],
             'tin_number' => $sale['tin_number'],
+            'buyer_market' => $sale['buyer_market'],
+            'buyer_type' => $sale['buyer_type'],
         ];
 
         if ($customer) {
@@ -639,8 +743,12 @@ class HarvestController extends BaseController
         ));
     }
 
-    private function resolveInventoryProduct($cropPlan, $harvestUnit, $connection)
-    {
+    private function resolveInventoryProduct(
+        $cropPlan,
+        $harvestUnit,
+        $connection,
+        $pricing = null
+    ) {
         $unitId = $this->findOrCreateInventoryUnit($harvestUnit, $connection);
         if (!$unitId) {
             return null;
@@ -648,10 +756,16 @@ class HarvestController extends BaseController
 
         $product = $this->productModel->findByName(trim((string) $cropPlan['crop_name']));
         if ($product) {
-            return (int) $product['unit_id'] === $unitId ? $product : null;
+            if ((int) $product['unit_id'] !== $unitId) {
+                return null;
+            }
+            if ($pricing !== null) {
+                $product = $this->productModel->update((int) $product['id'], $pricing);
+            }
+            return $product;
         }
 
-        return $this->productModel->create([
+        return $this->productModel->create(array_merge([
             'name' => trim((string) $cropPlan['crop_name']),
             'description' => 'Harvested produce recorded from a farm crop plan.',
             'unit_id' => $unitId,
@@ -661,7 +775,42 @@ class HarvestController extends BaseController
             'wholesale_price' => 0.0,
             'wholesale_min_qty' => 1,
             'retail_min_qty' => 1,
-        ]);
+        ], $pricing ?? []));
+    }
+
+    private function validatedInventoryPricing($pricing)
+    {
+        if ($pricing === null) {
+            return null;
+        }
+        if (!is_array($pricing)) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Inventory product prices must be provided as an object.',
+            ], 422);
+        }
+
+        $retailPrice = $pricing['price'] ?? null;
+        $wholesalePrice = $pricing['wholesale_price'] ?? null;
+        if (
+            !$this->isNonNegativeAmount($retailPrice) ||
+            !$this->isNonNegativeAmount($wholesalePrice)
+        ) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Retail and wholesale prices must be valid non-negative amounts.',
+            ], 422);
+        }
+
+        return [
+            'price' => round((float) $retailPrice, 2),
+            'wholesale_price' => round((float) $wholesalePrice, 2),
+        ];
+    }
+
+    private function isNonNegativeAmount($value)
+    {
+        return is_numeric($value) && is_finite((float) $value) && (float) $value >= 0;
     }
 
     private function findOrCreateInventoryUnit($unitName, $connection)
