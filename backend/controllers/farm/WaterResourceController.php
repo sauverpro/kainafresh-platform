@@ -62,7 +62,7 @@ class WaterResourceController extends BaseController
 
         $payload = array_intersect_key($data, array_flip([
             'source_name', 'source_type', 'farm_id', 'capacity', 'location',
-            'latitude', 'longitude', 'quality', 'status'
+            'latitude', 'longitude', 'water_quality', 'status'
         ]));
         $payload['source_name'] = trim($payload['source_name']);
         if ($payload['source_name'] === '') {
@@ -100,7 +100,7 @@ class WaterResourceController extends BaseController
         $data = $this->getRequestData();
         $payload = array_intersect_key($data, array_flip([
             'source_name', 'source_type', 'farm_id', 'capacity', 'location',
-            'latitude', 'longitude', 'quality', 'status'
+            'latitude', 'longitude', 'water_quality', 'status'
         ]));
 
         if (array_key_exists('source_name', $payload)) {

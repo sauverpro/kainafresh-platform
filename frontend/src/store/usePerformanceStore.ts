@@ -17,6 +17,10 @@ export interface PerformanceRecord {
   promotion?: number | string;
   notes?: string;
   overtime?:string;
+  motivation_type?: string | null;
+  prize_amount?: number | string | null;
+  certificate_title?: string | null;
+  certificate_ceo_name?: string | null;
 }
 
 export interface CreatePerformanceInput {
@@ -32,6 +36,10 @@ export interface CreatePerformanceInput {
   review_date: string;
   review_period: string;
   promotion?: number;
+  motivation_type: string;
+  prize_amount: string;
+  certificate_title: string;
+  certificate_ceo_name: string;
 }
 
 export interface DisciplinaryRecord {

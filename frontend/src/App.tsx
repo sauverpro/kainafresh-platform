@@ -44,6 +44,9 @@ const StockDetail = lazy(() => import("./components/stock/StockDetail"));
 const GlobalSettings = lazy(
   () => import("./pages/admin/Settings/GlobalSettings"),
 );
+const NotificationSettings = lazy(
+  () => import("./pages/admin/Settings/NotificationSettings"),
+);
 const UserManagement = lazy(() => import("./pages/admin/Users/UserManagement"));
 const TeamManagement = lazy(() => import("./pages/admin/Team/TeamManagement"));
 const NotificationsPage = lazy(
@@ -157,6 +160,7 @@ const routes = sideNavData
       route.path !== "/settings" &&
       route.path !== "/notifications" &&
       route.path !== "/admin/users" &&
+      route.path !== "/admin/notification-settings" &&
       route.path !== "/admin/products" &&
       route.path !== "/admin/orders" &&
       route.path !== "/admin/customers" &&
@@ -204,6 +208,7 @@ function App() {
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/notifications" element={<NotificationsPage />} />
                 <Route path="/settings" element={<GlobalSettings />} />
+                <Route path="/admin/notification-settings" element={<NotificationSettings />} />
                 <Route path="/admin/users" element={<UserManagement />} />
                 <Route path="/admin/team" element={<TeamManagement />} />
                 <Route path="/cms/settings" element={<GlobalSettings />} />

@@ -173,6 +173,25 @@ export const apiPostFormData = async (endpoint, formData) => {
   return data;
 };
 
+/** GET a file, such as a PDF, that needs the signed-in user's token. */
+export const apiGetFile = async (endpoint) => {
+  const token = getToken();
+  const response = await fetch(`${BASE_URL}${endpoint}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    if (response.status === 401 && token) {
+      clearExpiredSession();
+    }
+    const data = await response.json().catch(() => ({}));
+    const error = new Error(data.message || 'The file could not be opened');
+    error.status = response.status;
+    error.data = data;
+    throw error;
+  }
+  return response.blob();
+};
+
 
 //  endpoints for settings and nav links
 

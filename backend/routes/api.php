@@ -31,6 +31,11 @@ $router->addRoute('POST', '/api/water-resources', 'WaterResourceController@store
 $router->addRoute('PUT', '/api/water-resources/{id}', 'WaterResourceController@update', 'farm');
 $router->addRoute('DELETE', '/api/water-resources/{id}', 'WaterResourceController@delete', 'farm');
 
+$router->addRoute('GET', '/api/water-treatments', 'WaterTreatmentController@index', 'farm');
+$router->addRoute('POST', '/api/water-treatments', 'WaterTreatmentController@store', 'farm');
+$router->addRoute('PUT', '/api/water-treatments/{id}', 'WaterTreatmentController@update', 'farm');
+$router->addRoute('DELETE', '/api/water-treatments/{id}', 'WaterTreatmentController@delete', 'farm');
+
 $router->addRoute('GET', '/api/crop-plans', 'CropPlanController@index', 'farm');
 $router->addRoute('GET', '/api/crop-plans/{id}', 'CropPlanController@show', 'farm');
 $router->addRoute('POST', '/api/crop-plans', 'CropPlanController@store', 'farm');
@@ -233,6 +238,12 @@ $router->addRoute('POST','/api/settings/create','SettingController@store','auth'
 
 // upload site logorouter
 $router->addRoute('POST','/api/settings/uploadlogo','SettingController@uploadlogo','auth');
+
+// reminders for upcoming dates
+$router->addRoute('GET','/api/reminder-settings','ReminderController@show','admin');
+$router->addRoute('PUT','/api/reminder-settings','ReminderController@update','admin');
+$router->addRoute('POST','/api/reminder-settings/test','ReminderController@test','admin');
+$router->addRoute('POST','/api/reminder-settings/send','ReminderController@send','admin');
 $router->addRoute('POST','/api/navlinks/create','NavLinkController@store','auth');
 $router->addRoute('PUT','/api/navlinks/update/{id}','NavLinkController@update','auth');
 $router->addRoute('DELETE','/api/navlinks/delete/{id}','NavLinkController@delete','auth');
@@ -600,6 +611,7 @@ $router->addRoute('PUT','/api/payroll/update/{id}','PayrollController@updatePayr
 $router->addRoute('POST','/api/performance/create','PerformanceController@store','auth');
 $router->addRoute('DELETE','/api/performance/delete/{id}','PerformanceController@deletePerformance','auth');
 $router->addRoute('GET','/api/performance','PerformanceController@index','auth');
+$router->addRoute('GET','/api/performance/{id}/certificate','PerformanceController@certificate','auth');
 $router->addRoute('PUT','/api/performance/update/{id}','PerformanceController@updatePerformance','auth');
 
 // disciplinary action routes

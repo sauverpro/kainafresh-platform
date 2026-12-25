@@ -14,7 +14,7 @@ class WaterResource extends Model
         'location',
         'latitude',
         'longitude',
-        'quality',
+        'water_quality',
         'status',
     ];
 

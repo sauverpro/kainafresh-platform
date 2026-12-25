@@ -262,3 +262,19 @@ export const apiPostFormData = async <T = unknown>(endpoint: string, formData: F
   // Return parsed response
   return data as T;
 };
+
+/** GET a file, such as a PDF, that needs the signed-in user's token. */
+export const apiGetFile = async (endpoint: string): Promise<Blob> => {
+  const token = getToken();
+  const response = await fetch(`${BASE_URL}${endpoint}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    if (response.status === 401 && token) {
+      clearExpiredSession();
+    }
+    const data: { message?: string } = await response.json().catch(() => ({}));
+    throw new ApiError(data.message || 'The file could not be opened', response.status, data);
+  }
+  return response.blob();
+};

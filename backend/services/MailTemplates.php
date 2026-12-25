@@ -178,6 +178,24 @@ class MailTemplates
         );
     }
 
+    /**
+     * @param array<int, array{text: string, url: string}> $items unescaped
+     */
+    public function sendReminders(string $email, array $items): bool
+    {
+        $html = $this->render('reminders', ['items' => array_map(fn ($item) => [
+            'text' => htmlspecialchars($item['text'], ENT_QUOTES, 'UTF-8'),
+            'url' => htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8'),
+        ], $items)]);
+
+        return $this->mailer->send(
+            $email,
+            count($items) === 1 ? $items[0]['text'] : count($items) . ' KainaFresh reminders',
+            $html,
+            implode("\n", array_column($items, 'text'))
+        );
+    }
+
     public function sendPasswordReset(
         string $email,
         string $customerName,

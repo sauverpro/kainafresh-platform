@@ -48,7 +48,7 @@ class DeliveryConfirmationController extends BaseController
                 $this->reject('Enter a valid customer email address.');
             }
         } elseif ($channel === 'whatsapp') {
-            $recipient = $this->whatsappNumber(
+            $recipient = PhoneNumber::international(
                 trim((string) ($data['phone'] ?? '')) ?: (string) $sale['customer_phone']
             );
             if ($recipient === null) {
@@ -281,20 +281,6 @@ class DeliveryConfirmationController extends BaseController
         }
 
         return file_put_contents($file, $pdf) === strlen($pdf) ? $path : null;
-    }
-
-    /** International digits for wa.me; local Rwandan numbers get 250. */
-    private function whatsappNumber($phone)
-    {
-        $isInternational = strpos($phone, '+') === 0;
-        $digits = preg_replace('/\D+/', '', $phone);
-        if (!$isInternational && strpos($digits, '00') === 0) {
-            $digits = substr($digits, 2);
-        } elseif (!$isInternational && preg_match('/^0?(7\d{8})$/', $digits, $match)) {
-            $digits = '250' . $match[1];
-        }
-
-        return preg_match('/^[1-9]\d{8,14}$/', $digits) ? $digits : null;
     }
 
     private function cleanText($value)

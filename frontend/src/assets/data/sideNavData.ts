@@ -88,6 +88,7 @@ export const sideNavData: NavSection[] = [
         subItems: [
           // { label: "Notifications", path: "/notifications" },
           { label: "Global Settings", path: "/settings" },
+          { label: "Notification Settings", path: "/admin/notification-settings" },
           { label: "User Access & Controls", path: "/admin/users" },
           { label: "Team Management", path: "/admin/team" },
         ],

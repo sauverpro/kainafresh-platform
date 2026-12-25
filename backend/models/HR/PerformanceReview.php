@@ -16,7 +16,13 @@ class PerformanceReview extends Model {
         'notes',
         'review_date',
         'review_period',
-        'promotion'
+        'promotion',
+        'overtime',
+        'motivation_type',
+        'prize_amount',
+        'certificate_title',
+        'certificate_ceo_name',
+        'certificate_date'
     ];
 
     // create performance

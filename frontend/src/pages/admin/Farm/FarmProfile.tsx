@@ -16,6 +16,9 @@ import { toast } from "sonner";
 import Modal from "../../../components/ui/Modal";
 import { apiDelete, apiGet, apiPost, apiPut } from "../../../api/client";
 import { usePageTitle } from "../../../hooks/usePageTitle";
+import WaterTreatmentsModal, {
+  type WaterTreatmentRecord,
+} from "./WaterTreatmentsModal";
 
 type Section = "farms" | "crop-zones" | "water-sources";
 
@@ -129,6 +132,8 @@ export default function FarmProfile() {
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [cropZones, setCropZones] = useState<CropZoneRecord[]>([]);
   const [waterResources, setWaterResources] = useState<WaterResourceRecord[]>([]);
+  const [waterTreatments, setWaterTreatments] = useState<WaterTreatmentRecord[]>([]);
+  const [treatmentSource, setTreatmentSource] = useState<WaterResourceRecord | null>(null);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -183,9 +188,21 @@ export default function FarmProfile() {
     }
   }, []);
 
+  const loadWaterTreatments = useCallback(async () => {
+    try {
+      const response = await apiGet<ApiResponse<WaterTreatmentRecord[]>>(
+        "/api/water-treatments",
+      );
+      setWaterTreatments(response.data ?? []);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  }, []);
+
   useEffect(() => {
     void loadFarmData();
-  }, [loadFarmData]);
+    void loadWaterTreatments();
+  }, [loadFarmData, loadWaterTreatments]);
 
   const updateForm = (key: keyof FarmForm, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -741,6 +758,34 @@ export default function FarmProfile() {
     </section>
   );
 
+  const treatmentsOf = (resource: WaterResourceRecord) =>
+    waterTreatments.filter(
+      (item) => String(item.water_resource_id) === String(resource.id),
+    );
+
+  const renderWaterTreatment = (resource: WaterResourceRecord) => {
+    const latest = treatmentsOf(resource)[0];
+    return (
+      <div className="mt-3 flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
+        <p className="text-[11px] text-gray-600">
+          {latest
+            ? `Last treatment: ${latest.treatment_method}, ${latest.treatment_date}`
+            : "No treatment recorded"}
+          {latest?.next_treatment_date && (
+            <span className="block">Next treatment: {latest.next_treatment_date}</span>
+          )}
+        </p>
+        <button
+          type="button"
+          onClick={() => setTreatmentSource(resource)}
+          className="shrink-0 rounded-lg border border-[#076935] px-3 py-1.5 text-xs font-bold text-[#076935] hover:bg-emerald-50"
+        >
+          Water treatment
+        </button>
+      </div>
+    );
+  };
+
   const renderWaterSourceSection = () => (
     <section className="rounded-2xl border border-[#076935]/10 bg-white p-5 shadow-xs">
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -813,6 +858,7 @@ export default function FarmProfile() {
               <p className="mt-2 text-[11px] capitalize text-gray-500">
                 Status: {resource.status || "active"}
               </p>
+              {renderWaterTreatment(resource)}
             </article>
           ))}
         </div>
@@ -1238,6 +1284,15 @@ export default function FarmProfile() {
           </div>
         </form>
       </Modal>
+
+      {treatmentSource && (
+        <WaterTreatmentsModal
+          source={treatmentSource}
+          treatments={treatmentsOf(treatmentSource)}
+          onClose={() => setTreatmentSource(null)}
+          onChanged={loadWaterTreatments}
+        />
+      )}
     </div>
   );
 }

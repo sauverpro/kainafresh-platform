@@ -1236,6 +1236,7 @@ Each resource below has authenticated `GET {base}`, `GET {base}/{id}`, `POST {ba
 | Farms | `/api/farms` |
 | Crop zones | `/api/crop-zones` |
 | Water resources | `/api/water-resources` |
+| Water treatments (no `GET {base}/{id}`) | `/api/water-treatments` |
 | Crop plans | `/api/crop-plans` |
 | Harvest records | `/api/harvests` |
 | Harvest feedback and recalls | `/api/harvest-feedback` |
@@ -1273,6 +1274,20 @@ Customers can confirm a delivery themselves. `POST /api/farm-revenues/{id}/deliv
 Harvest feedback needs `harvest_id`, `feedback_date`, and `feedback`; `farm_revenue_id` optionally identifies the customer by their sale. An optional `recall` object (`variety`, `delivery_date`, `delivery_time`, `reason`, `recalled_quantity`, `action_taken`) requires `farm_revenue_id`, and recalls cannot exceed the quantity that customer bought. A recall returns its quantity to `/api/stocks` as a separate faulty batch (`harvest_recall_id` is set), which can only be changed through the recall and is removed with it. `replaced_quantity` (required, from zero up to `recalled_quantity`) says how much was replaced: it is taken from the harvest's good stock and leaves revenue unchanged. The rest is refunded or credited and reduces the sale's revenue: farm revenues return `recalled_quantity`, `replaced_quantity`, `refund_amount`, and `net_amount`, while `total_amount` stays the original invoice value. Disposed faulty stock is written off with `POST /api/stocks/{id}/write-offs` (`quantity`, `write_off_date`, `disposal_method`: `Destroyed`, `Composted`, `Animal feed` or `Other`, and `reason`) and listed by `GET /api/stock-write-offs`. Write-offs never change revenue and cannot be deleted; a recall cannot be removed or reduced below its written-off quantity. Run the `20261225` migrations before deploying these changes.
 
 Farm risk assessments must reference an existing farm. The API calculates the risk score from likelihood × severity and derives the ranking (Low, Medium, High, or Critical); callers cannot override the calculated values. Review dates are optional. Run the risk assessment migration before deploying the module.
+
+### Employee motivation
+
+`POST /api/performance/create` and `PUT /api/performance/update/{id}` accept an optional `motivation_type` (admin only): `Certificate`, `Money prize`, or `Certificate and money prize`; an empty value removes it. A prize needs `prize_amount` (RWF); a certificate needs `certificate_title` and `certificate_ceo_name`. `GET /api/performance/{id}/certificate` returns the certificate as a PDF with the logo from the settings, which needs the PHP `gd` extension. Run the `20261225000900` migration first.
+
+### Reminders (admin only)
+
+`GET` and `PUT /api/reminder-settings` hold which upcoming dates send a reminder, how many days before, by email or phone, and who receives them. `POST /api/reminder-settings/test` (`recipient`) sends a test, and `POST /api/reminder-settings/send` sends what is due now. Each reminder goes to each recipient once, and again if the date changes. To send automatically, run this once a day with cron:
+
+```
+0 5 * * * php /path/to/backend/cron/send_reminders.php
+```
+
+Email uses the configured SMTP account. Text messages use [Pindo](https://pindo.io): set `SMS_API_TOKEN` and `SMS_SENDER` (a sender name approved by Pindo) in `.env`. To use another service, change `services/SmsSender.php`. To add a reminder for a new date, add it to `REMINDERS` in `services/ReminderService.php`.
 
 ## Database Import Notes
 

@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import {
   TrendingUp,
   AlertTriangle,
+  Award,
   Pencil,
   Trash2,
   Loader2,
@@ -11,7 +12,9 @@ import { usePageTitle } from "../../../hooks/usePageTitle";
 import Modal from "../../../components/ui/Modal";
 import ConfirmDeleteModal from "../../../components/ui/ConfirmDeleteModal";
 import { toast } from "sonner";
-import { apiGet } from "../../../api/client";
+import { apiGet, apiGetFile } from "../../../api/client";
+import MotivationFields from "./MotivationFields";
+import { emptyMotivation, motivationFromReview } from "./motivation";
 import {
   type CreateDisciplinaryInput,
   type CreatePerformanceInput,
@@ -82,6 +85,7 @@ const emptyReviewForm = {
   improvement_area: "",
   recommendation: "",
   overtime: "0",
+  ...emptyMotivation([]),
 };
 
 const emptyDiscForm = {
@@ -107,6 +111,10 @@ function buildReviewPayload(form: typeof emptyReviewForm): CreatePerformanceInpu
     overall_rating: rating,
     promotion,
     overtime: Number(form.overtime) || 0,
+    motivation_type: form.motivation_type,
+    prize_amount: form.prize_amount,
+    certificate_title: form.certificate_title.trim(),
+    certificate_ceo_name: form.certificate_ceo_name.trim(),
     target_set: form.target_set.trim() || `Performance targets for ${period}`,
     target_achieved: form.target_achieved.trim() || "Reviewed and documented with the employee",
     strengths:
@@ -127,7 +135,10 @@ function buildReviewPayload(form: typeof emptyReviewForm): CreatePerformanceInpu
   };
 }
 
-function reviewFormFromRecord(record: PerformanceRecord) {
+function reviewFormFromRecord(
+  record: PerformanceRecord,
+  reviews: PerformanceRecord[],
+) {
   return {
     employee_id: String(record.employee_id),
     reviewer_id: String(record.reviewer_id),
@@ -140,7 +151,8 @@ function reviewFormFromRecord(record: PerformanceRecord) {
     strengths: record.strengths || "",
     improvement_area: record.improvement_area || "",
     recommendation: record.recommendation || "",
-    overtime: String(record.overtime ?? 0),
+    overtime: String(Number(record.overtime ?? 0)),
+    ...motivationFromReview(record, reviews),
   };
 }
 
@@ -183,6 +195,7 @@ export default function Performance() {
   const [activeTab, setActiveTab] = useState<"reviews" | "disciplinary">("reviews");
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
 
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [editingReview, setEditingReview] = useState<PerformanceRecord | null>(null);
   const [reviewForm, setReviewForm] = useState(emptyReviewForm);
@@ -260,13 +273,13 @@ export default function Performance() {
 
   const openCreateReview = () => {
     setEditingReview(null);
-    setReviewForm(emptyReviewForm);
+    setReviewForm({ ...emptyReviewForm, ...emptyMotivation(reviews) });
     setIsReviewModalOpen(true);
   };
 
   const openEditReview = (record: PerformanceRecord) => {
     setEditingReview(record);
-    setReviewForm(reviewFormFromRecord(record));
+    setReviewForm(reviewFormFromRecord(record, reviews));
     setIsReviewModalOpen(true);
   };
 
@@ -360,6 +373,28 @@ export default function Performance() {
           : "Disciplinary action recorded successfully.",
       );
       void fetchDisciplinary();
+    }
+  };
+
+  const downloadCertificate = async (record: PerformanceRecord) => {
+    setDownloadingId(record.id);
+    try {
+      const file = await apiGetFile(`/api/performance/${record.id}/certificate`);
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      const name = (record.employee_name || "employee").replace(/[^\p{L}\p{N}]+/gu, "-");
+      link.href = url;
+      link.download = `certificate-${name}-${record.id}.pdf`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (requestError) {
+      toast.error(
+        requestError instanceof Error
+          ? requestError.message
+          : "The certificate could not be downloaded.",
+      );
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -477,13 +512,14 @@ export default function Performance() {
                   <th className="px-4 py-3.5">Reviewer</th>
                   <th className="px-4 py-3.5">Rating</th>
                   <th className="px-4 py-3.5">Promotion</th>
+                  <th className="px-4 py-3.5">Motivation</th>
                   <th className="px-4 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {reviews.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-gray-500">
+                    <td colSpan={8} className="px-4 py-12 text-center text-gray-500">
                       No performance reviews logged.
                     </td>
                   </tr>
@@ -516,6 +552,30 @@ export default function Performance() {
                           >
                             {promotion}
                           </span>
+                        </td>
+                        <td className="px-4 py-3.5 text-gray-600">
+                          {!rev.motivation_type && "—"}
+                          {rev.prize_amount && (
+                            <p className="font-bold text-gray-900">
+                              {Number(rev.prize_amount).toLocaleString()} RWF
+                            </p>
+                          )}
+                          {rev.certificate_title && (
+                            <button
+                              type="button"
+                              onClick={() => void downloadCertificate(rev)}
+                              disabled={downloadingId === rev.id}
+                              title="Download certificate"
+                              className="inline-flex items-center gap-1.5 text-left font-bold text-[#076935] hover:underline disabled:opacity-50"
+                            >
+                              {downloadingId === rev.id ? (
+                                <Loader2 size={14} className="shrink-0 animate-spin" />
+                              ) : (
+                                <Award size={14} className="shrink-0" />
+                              )}
+                              {rev.certificate_title}
+                            </button>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 text-right">
                           <div className="flex items-center justify-end gap-1.5">
@@ -835,6 +895,11 @@ export default function Performance() {
               />
             </div>
           </div>
+
+          <MotivationFields
+            value={reviewForm}
+            onChange={(changes) => setReviewForm({ ...reviewForm, ...changes })}
+          />
 
                     <div className="flex justify-end gap-3 border-t border-gray-200 pt-4">
             <button
