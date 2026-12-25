@@ -18,7 +18,40 @@ export interface Stock {
   unit_symbol?: string;
   created_at?: string;
   updated_at?: string;
+  harvest_recall_id?: number | string | null;
+  recall_reason?: string | null;
+  recall_action?: string | null;
 }
+
+export interface StockWriteOff {
+  id: number | string;
+  harvest_recall_id: number | string;
+  harvest_id: number | string;
+  harvest_date: string;
+  crop_name?: string | null;
+  variety?: string | null;
+  farm_customer_id?: number | string | null;
+  customer_id?: number | string | null;
+  customer_name?: string | null;
+  quantity: number | string;
+  unit?: string | null;
+  loss_value?: number | string | null;
+  write_off_date: string;
+  disposal_method: string;
+  reason: string;
+  recorded_by_name?: string | null;
+}
+
+export interface StockWriteOffInput {
+  quantity: number;
+  write_off_date: string;
+  disposal_method: string;
+  reason: string;
+}
+
+/** Stock returned by a harvest recall. It is never counted as sellable. */
+export const isFaultyStock = (stock: Stock): boolean =>
+  Boolean(stock.harvest_recall_id);
 
 export interface StockInput {
   productid: number;
@@ -38,6 +71,7 @@ interface ApiResponse<T = unknown> {
 
 interface StockState {
   stocks: Stock[];
+  writeOffs: StockWriteOff[];
   selected: Stock | null;
   loading: boolean;
   saving: boolean;
@@ -48,6 +82,8 @@ interface StockState {
   createStock: (input: StockInput) => Promise<boolean>;
   updateStock: (id: number | string, input: Partial<StockInput>) => Promise<boolean>;
   deleteStock: (id: number | string) => Promise<boolean>;
+  fetchWriteOffs: () => Promise<void>;
+  writeOffStock: (id: number | string, input: StockWriteOffInput) => Promise<boolean>;
   resetError: () => void;
 }
 
@@ -65,6 +101,7 @@ const mapStock = (s: Stock): Stock => ({
 
 export const useStockStore = create<StockState>((set, get) => ({
   stocks: [],
+  writeOffs: [],
   selected: null,
   loading: false,
   saving: false,
@@ -148,6 +185,30 @@ export const useStockStore = create<StockState>((set, get) => ({
       });
       return false;
     }
+  },
+
+  fetchWriteOffs: async () => {
+    try {
+      const res = await apiGet<ApiResponse<StockWriteOff[]>>("/api/stock-write-offs");
+      set({ writeOffs: res.data ?? [] });
+    } catch (err: unknown) {
+      set({
+        error: err instanceof Error ? err.message : "Failed to fetch write-offs",
+      });
+    }
+  },
+
+  writeOffStock: async (id, input) => {
+    try {
+      await apiPost<ApiResponse>(`/api/stocks/${id}/write-offs`, input);
+    } catch (err: unknown) {
+      set({
+        error: err instanceof Error ? err.message : "Failed to write off stock",
+      });
+      return false;
+    }
+    await Promise.all([get().fetchStocks(), get().fetchWriteOffs()]);
+    return true;
   },
 
   resetError: () => set({ error: null }),

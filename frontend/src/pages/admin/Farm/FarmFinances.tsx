@@ -30,6 +30,23 @@ import { toast } from "sonner";
 import { apiDelete, apiGet, apiPost, apiPut } from "../../../api/client";
 import Modal from "../../../components/ui/Modal";
 import { usePageTitle } from "../../../hooks/usePageTitle";
+import HarvestDeliveriesModal from "./HarvestDeliveriesModal";
+import {
+  BuyerCategoryFields,
+  DeliveryFields,
+  DeliveryStatusBadge,
+} from "./SaleDetailFields";
+import {
+  deliveryFromRecord,
+  emptyBuyerCategory,
+  emptyDelivery,
+  hasAnyDelivery,
+} from "./saleDetails";
+import type {
+  BuyerCategory,
+  DeliveryDetails,
+  DeliveryRecord,
+} from "./saleDetails";
 
 interface ApiResponse<T> {
   success: boolean;
@@ -82,7 +99,7 @@ interface ExpenseRecord {
   description: string;
 }
 
-interface RevenueRecord {
+interface RevenueRecord extends DeliveryRecord {
   id: number | string;
   farm_id: number | string;
   harvest_id?: number | string | null;
@@ -93,6 +110,10 @@ interface RevenueRecord {
   quantity_sold: number | string;
   unit_price: number | string;
   total_amount: number | string;
+  recalled_quantity?: number | string | null;
+  replaced_quantity?: number | string | null;
+  refund_amount?: number | string | null;
+  net_amount?: number | string | null;
   payment_method: string;
   invoice_number?: string | null;
 }
@@ -132,6 +153,8 @@ interface FarmCustomerRecord {
   full_name: string;
   phone: string;
   email?: string | null;
+  buyer_market?: string | null;
+  buyer_type?: string | null;
 }
 
 interface EmployeeRecord {
@@ -180,7 +203,7 @@ interface ExpenseForm {
   description: string;
 }
 
-interface RevenueForm {
+interface RevenueForm extends BuyerCategory, DeliveryDetails {
   farm_id: string;
   harvest_id: string;
   customer_reference: string;
@@ -425,6 +448,11 @@ function createExpenseForm(): ExpenseForm {
   };
 }
 
+/** Sale amount left after refunds for recalled produce. */
+function netRevenue(revenue: RevenueRecord): number {
+  return numberValue(revenue.net_amount ?? revenue.total_amount);
+}
+
 function createRevenueForm(): RevenueForm {
   return {
     farm_id: "",
@@ -439,6 +467,8 @@ function createRevenueForm(): RevenueForm {
     unit_price: "",
     payment_method: "Cash",
     invoice_number: "",
+    ...emptyBuyerCategory(),
+    ...emptyDelivery(),
   };
 }
 
@@ -493,6 +523,9 @@ export default function FarmFinances() {
   const [budgetForm, setBudgetForm] = useState<BudgetForm>(createBudgetForm);
   const [expenseForm, setExpenseForm] =
     useState<ExpenseForm>(createExpenseForm);
+  const [deliveryRevenueId, setDeliveryRevenueId] = useState<
+    number | string | null
+  >(null);
   const [revenueForm, setRevenueForm] =
     useState<RevenueForm>(createRevenueForm);
   const [isSaving, setIsSaving] = useState(false);
@@ -691,7 +724,7 @@ export default function FarmFinances() {
 
   const summary = useMemo(() => {
     const totalRevenue = visibleRevenues.reduce(
-      (total, revenue) => total + numberValue(revenue.total_amount),
+      (total, revenue) => total + netRevenue(revenue),
       0,
     );
     const budgetedExpenses = visibleExpenses
@@ -715,8 +748,13 @@ export default function FarmFinances() {
       (total, budget) => total + numberValue(budget.total_budget),
       0,
     );
+    const totalRefunds = visibleRevenues.reduce(
+      (total, revenue) => total + numberValue(revenue.refund_amount),
+      0,
+    );
     return {
       totalRevenue,
+      totalRefunds,
       budgetedExpenses,
       emergencyExpenses,
       unbudgetedExpenses,
@@ -737,7 +775,7 @@ export default function FarmFinances() {
           revenue: visibleRevenues
             .filter((revenue) => revenue.revenue_date.startsWith(monthKey))
             .reduce(
-              (total, revenue) => total + numberValue(revenue.total_amount),
+              (total, revenue) => total + netRevenue(revenue),
               0,
             ),
           budgetedExpenses: visibleExpenses
@@ -833,6 +871,34 @@ export default function FarmFinances() {
   const revenueTotal =
     numberValue(revenueForm.quantity_sold) *
     numberValue(revenueForm.unit_price);
+  const selectedRevenueHarvest = revenueForm.harvest_id
+    ? harvestById.get(revenueForm.harvest_id)
+    : null;
+  const revenueUnit =
+    selectedRevenueHarvest?.harvest_unit ||
+    selectedRevenueHarvest?.yield_unit ||
+    "kg";
+  const deliveryRevenue = revenues.find(
+    (revenue) => String(revenue.id) === String(deliveryRevenueId),
+  );
+  const deliveryHarvest = deliveryRevenue?.harvest_id
+    ? harvestById.get(String(deliveryRevenue.harvest_id))
+    : undefined;
+  const deliveryFarmCustomer = farmCustomerById.get(
+    String(deliveryRevenue?.farm_customer_id),
+  );
+  const deliveryCustomer = customerById.get(
+    String(deliveryRevenue?.customer_id),
+  );
+  const editedRevenue = editingId
+    ? revenues.find((revenue) => String(revenue.id) === String(editingId))
+    : undefined;
+  // Older sales may stay without delivery details; new customer sales may not.
+  const requiresDelivery =
+    revenueForm.customer_reference === "new" ||
+    (!editingId && revenueForm.customer_reference !== "") ||
+    Boolean(editedRevenue?.delivery_date) ||
+    hasAnyDelivery(revenueForm);
   const selectedLaborEmployee = employeeById.get(expenseForm.employee_id);
   const selectedExpenseBudget = budgetsForExpenseFarm.find(
     ({ budget }) => String(budget.id) === expenseForm.budget_id,
@@ -945,6 +1011,8 @@ export default function FarmFinances() {
       unit_price: String(revenue.unit_price),
       payment_method: revenue.payment_method,
       invoice_number: revenue.invoice_number || "",
+      ...emptyBuyerCategory(),
+      ...deliveryFromRecord(revenue),
     });
     setActiveForm("revenues");
   };
@@ -1098,6 +1166,8 @@ export default function FarmFinances() {
                 full_name: revenueForm.new_customer_name,
                 phone: revenueForm.new_customer_phone,
                 email: revenueForm.new_customer_email,
+                buyer_market: revenueForm.buyer_market,
+                buyer_type: revenueForm.buyer_type,
               }
             : null,
         quantity_sold: Number(revenueForm.quantity_sold),
@@ -1159,7 +1229,10 @@ export default function FarmFinances() {
     {
       label: "Sales Revenue (Gross)",
       value: formatRwf(summary.totalRevenue),
-      detail: "Revenue before expenses",
+      detail:
+        summary.totalRefunds > 0
+          ? `Before expenses, after ${formatRwf(summary.totalRefunds)} in recall refunds`
+          : "Revenue before expenses",
       icon: ArrowUpRight,
       color: "bg-emerald-50 text-emerald-800",
     },
@@ -1826,6 +1899,7 @@ export default function FarmFinances() {
                   <th className="px-4 py-3">Unit price</th>
                   <th className="px-4 py-3">Payment method</th>
                   <th className="px-4 py-3">Total amount</th>
+                  <th className="px-4 py-3">Delivery</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -1834,6 +1908,7 @@ export default function FarmFinances() {
                   const harvest = revenue.harvest_id
                     ? harvestById.get(String(revenue.harvest_id))
                     : null;
+                  const unit = harvest?.harvest_unit || harvest?.yield_unit || "kg";
                   const plan = harvest
                     ? planById.get(String(harvest.crop_plan_id))
                     : null;
@@ -1867,16 +1942,53 @@ export default function FarmFinances() {
                         </p>
                       </td>
                       <td className="px-4 py-4 text-gray-700">
-                        {numberValue(revenue.quantity_sold).toLocaleString()} kg
+                        {numberValue(revenue.quantity_sold).toLocaleString()} {unit}
                       </td>
                       <td className="whitespace-nowrap px-4 py-4 text-gray-700">
-                        {formatRwf(revenue.unit_price)} / kg
+                        {formatRwf(revenue.unit_price)} / {unit}
                       </td>
                       <td className="px-4 py-4 text-gray-700">
                         {revenue.payment_method}
                       </td>
                       <td className="whitespace-nowrap px-4 py-4 font-semibold text-gray-900">
-                        {formatRwf(revenue.total_amount)}
+                        {formatRwf(netRevenue(revenue))}
+                        {numberValue(revenue.recalled_quantity) > 0 && (
+                          <p className="mt-1 text-xs font-normal text-red-700">
+                            {numberValue(revenue.refund_amount) > 0 && (
+                              <>
+                                {formatRwf(revenue.total_amount)} less{" "}
+                                {formatRwf(revenue.refund_amount)} recalled
+                                <br />
+                              </>
+                            )}
+                            {numberValue(
+                              revenue.recalled_quantity,
+                            ).toLocaleString()}{" "}
+                            {unit} returned faulty
+                            {numberValue(revenue.replaced_quantity) > 0 && (
+                              <>
+                                <br />
+                                {numberValue(
+                                  revenue.replaced_quantity,
+                                ).toLocaleString()}{" "}
+                                {unit} replaced
+                              </>
+                            )}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-4">
+                        {customer || farmCustomer || revenue.delivery_date ? (
+                          <button
+                            type="button"
+                            title="View delivery and delivery note"
+                            onClick={() => setDeliveryRevenueId(revenue.id)}
+                          >
+                            <DeliveryStatusBadge sale={revenue} />
+                          </button>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="px-4 py-4 text-right">
                         <div className="inline-flex gap-1">
@@ -2612,6 +2724,12 @@ export default function FarmFinances() {
                     className={inputClass}
                   />
                 </Field>
+                <BuyerCategoryFields
+                  value={revenueForm}
+                  onChange={(changes) =>
+                    setRevenueForm((form) => ({ ...form, ...changes }))
+                  }
+                />
               </>
             )}
             <Field label="Sale description *" className="sm:col-span-2">
@@ -2628,7 +2746,7 @@ export default function FarmFinances() {
                 className={inputClass}
               />
             </Field>
-            <Field label="Quantity sold (kg) *">
+            <Field label={`Quantity sold (${revenueUnit}) *`}>
               <input
                 type="number"
                 min="0.001"
@@ -2644,7 +2762,7 @@ export default function FarmFinances() {
                 className={inputClass}
               />
             </Field>
-            <Field label="Unit price (RWF/kg) *">
+            <Field label={`Unit price (RWF/${revenueUnit}) *`}>
               <input
                 type="number"
                 min="0.01"
@@ -2698,6 +2816,16 @@ export default function FarmFinances() {
                 className={inputClass}
               />
             </Field>
+            {(revenueForm.customer_reference !== "" || requiresDelivery) && (
+              <DeliveryFields
+                required={requiresDelivery}
+                minDate={selectedRevenueHarvest?.harvest_date.slice(0, 10)}
+                value={revenueForm}
+                onChange={(changes) =>
+                  setRevenueForm((form) => ({ ...form, ...changes }))
+                }
+              />
+            )}
           </form>
         )}
 
@@ -2707,6 +2835,40 @@ export default function FarmFinances() {
           </p>
         )}
       </Modal>
+      {deliveryRevenue && (
+        <HarvestDeliveriesModal
+          title={`Delivery · ${deliveryRevenue.sale_description}`}
+          unit={
+            deliveryHarvest?.harvest_unit || deliveryHarvest?.yield_unit || "kg"
+          }
+          sales={[
+            {
+              sale: deliveryRevenue,
+              customerName:
+                deliveryFarmCustomer?.full_name ||
+                (deliveryCustomer
+                  ? `${deliveryCustomer.first_name} ${deliveryCustomer.last_name}`
+                  : "No customer"),
+              buyerCategory: [
+                deliveryFarmCustomer?.buyer_market,
+                deliveryFarmCustomer?.buyer_type,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            },
+          ]}
+          onSaleUpdated={(updated) =>
+            setRevenues((current) =>
+              current.map((revenue) =>
+                String(revenue.id) === String(updated.id)
+                  ? { ...revenue, ...updated }
+                  : revenue,
+              ),
+            )
+          }
+          onClose={() => setDeliveryRevenueId(null)}
+        />
+      )}
       <Modal
         open={viewedBudget !== null}
         onClose={() => setViewedBudget(null)}

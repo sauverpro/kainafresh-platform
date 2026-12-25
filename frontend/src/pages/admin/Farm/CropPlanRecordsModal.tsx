@@ -9,6 +9,15 @@ import {
   apiPostFormData,
   apiPut,
 } from "../../../api/client";
+import { BuyerCategoryFields, DeliveryFields } from "./SaleDetailFields";
+import {
+  emptyBuyerCategory,
+  emptyDelivery,
+  inputClass,
+  isDeliveryComplete,
+  isHarvestedStatus,
+} from "./saleDetails";
+import type { BuyerCategory, DeliveryDetails } from "./saleDetails";
 
 interface ApiResponse<T> {
   success: boolean;
@@ -21,6 +30,8 @@ interface CropPlanRecord {
   crop_name: string;
   crop_zone_id: number | string;
   planting_date?: string | null;
+  harvest_date?: string | null;
+  status?: string | null;
   yield_unit?: string | null;
   season?: string | null;
   year?: number | string | null;
@@ -58,6 +69,7 @@ interface HarvestRecord {
   notes?: string | null;
   status?: string | null;
   harvest_quality?: string | null;
+  harvest_reason?: string | null;
 }
 
 interface InputUsageRecord {
@@ -80,15 +92,18 @@ interface HarvestForm {
   yield_unit: string;
   harvested_yield: string;
   harvest_unit: string;
+  retail_price: string;
+  wholesale_price: string;
   weather_conditions: string;
   quality: string;
   harvested_by: string;
   notes: string;
   status: string;
   harvest_quality: string;
+  harvest_reason: string;
 }
 
-interface HarvestSaleForm {
+interface HarvestSaleForm extends BuyerCategory, DeliveryDetails {
   full_name: string;
   phone: string;
   tin_number: string;
@@ -121,9 +136,7 @@ interface Props {
 
 type EditorType = "harvest" | "usage" | null;
 
-const inputClass =
-  "mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[#076935] disabled:cursor-not-allowed disabled:bg-gray-50";
-
+const harvestStatusOptions = ["harvested", "partially harvested"];
 const harvestUnitOptions = ["Kilograms", "Tons", "Bags", "Pieces"];
 const harvestQualityOptions = [
   "Grade A (Premium)",
@@ -191,12 +204,15 @@ function emptyHarvestForm(plan: CropPlanRecord): HarvestForm {
     yield_unit: plan.yield_unit || "",
     harvested_yield: "",
     harvest_unit: plan.yield_unit || "",
+    retail_price: "",
+    wholesale_price: "",
     weather_conditions: "",
     quality: "",
     harvested_by: "",
     notes: "",
     status: "harvested",
     harvest_quality: "",
+    harvest_reason: "",
   };
 }
 
@@ -209,6 +225,8 @@ function emptyHarvestSale(): HarvestSaleForm {
     quantity_sold: "",
     unit_price: "",
     payment_method: "Cash",
+    ...emptyBuyerCategory(),
+    ...emptyDelivery(),
   };
 }
 
@@ -325,6 +343,36 @@ export default function CropPlanRecordsModal({
   const activeHarvests = harvests.filter(
     (harvest) => String(harvest.crop_plan_id) === String(plan.id),
   );
+  const isPlanHarvested = (planId: number | string): boolean =>
+    isHarvestedStatus(
+      cropPlans.find((item) => String(item.id) === String(planId))?.status,
+    ) ||
+    harvests.some(
+      (harvest) =>
+        String(harvest.crop_plan_id) === String(planId) &&
+        isHarvestedStatus(harvest.status || "harvested"),
+    );
+  const planIsHarvested = isPlanHarvested(plan.id);
+  const editedHarvest = harvests.find(
+    (harvest) => String(harvest.id) === String(editingId),
+  );
+  // A harvest can always stay on its own plan; other harvested plans are closed.
+  const harvestablePlans = allowedPlans.filter(
+    (cropPlan) =>
+      String(cropPlan.id) === String(editedHarvest?.crop_plan_id) ||
+      !isPlanHarvested(cropPlan.id),
+  );
+  const projectedHarvestDate = dateValue(
+    cropPlans.find(
+      (cropPlan) => String(cropPlan.id) === harvestForm.crop_plan_id,
+    )?.harvest_date,
+  );
+  const needsHarvestReason =
+    projectedHarvestDate !== "" &&
+    harvestForm.harvest_date !== "" &&
+    harvestForm.harvest_date !== projectedHarvestDate;
+  const harvestTiming =
+    harvestForm.harvest_date < projectedHarvestDate ? "before" : "after";
   const activeUsages = usages.filter(
     (usage) => String(usage.crop_plan_id) === String(plan.id),
   );
@@ -355,6 +403,8 @@ export default function CropPlanRecordsModal({
       harvested_yield:
         harvest.harvested_yield == null ? "" : String(harvest.harvested_yield),
       harvest_unit: harvest.harvest_unit || "",
+      retail_price: "",
+      wholesale_price: "",
       weather_conditions: harvest.weather_conditions || "",
       quality: harvest.quality || "",
       harvested_by:
@@ -362,6 +412,7 @@ export default function CropPlanRecordsModal({
       notes: harvest.notes || "",
       status: harvest.status || "harvested",
       harvest_quality: harvest.harvest_quality || "",
+      harvest_reason: harvest.harvest_reason || "",
     });
     setHarvestSales([]);
     setHarvestImage(null);
@@ -399,6 +450,13 @@ export default function CropPlanRecordsModal({
       return;
     }
 
+    if (needsHarvestReason && !harvestForm.harvest_reason.trim()) {
+      toast.error(
+        `Add a reason for harvesting ${harvestTiming} the projected harvest date.`,
+      );
+      return;
+    }
+
     const availableYield = Number(
       harvestForm.harvested_yield.trim() !== ""
         ? harvestForm.harvested_yield
@@ -417,6 +475,19 @@ export default function CropPlanRecordsModal({
       toast.error("The harvested crop image cannot exceed 5 MB.");
       return;
     }
+    if (
+      !editingId &&
+      availableYield > 0 &&
+      (harvestForm.retail_price.trim() === "" ||
+        harvestForm.wholesale_price.trim() === "" ||
+        !Number.isFinite(Number(harvestForm.retail_price)) ||
+        Number(harvestForm.retail_price) < 0 ||
+        !Number.isFinite(Number(harvestForm.wholesale_price)) ||
+        Number(harvestForm.wholesale_price) < 0)
+    ) {
+      toast.error("Enter valid retail and wholesale prices for the inventory product.");
+      return;
+    }
     const totalSold = harvestSales.reduce(
       (total, sale) => total + numberValue(sale.quantity_sold),
       0,
@@ -432,13 +503,18 @@ export default function CropPlanRecordsModal({
             !sale.full_name.trim() ||
             !sale.phone.trim() ||
             !sale.address.trim() ||
+            !sale.buyer_market ||
+            !sale.buyer_type ||
+            !isDeliveryComplete(sale) ||
             !Number.isFinite(Number(sale.quantity_sold)) ||
             Number(sale.quantity_sold) <= 0 ||
             !Number.isFinite(Number(sale.unit_price)) ||
             Number(sale.unit_price) <= 0,
         )
       ) {
-        toast.error("Complete each purchaser's contact and sale details.");
+        toast.error(
+          "Complete each purchaser's contact, category, sale, and delivery details.",
+        );
         return;
       }
       if (totalSold > availableYield + 0.0005) {
@@ -466,8 +542,17 @@ export default function CropPlanRecordsModal({
       notes: harvestForm.notes.trim() || null,
       status: harvestForm.status.trim() || "harvested",
       harvest_quality: harvestForm.harvest_quality.trim() || null,
+      harvest_reason: harvestForm.harvest_reason.trim() || null,
       ...(!editingId
         ? {
+            ...(availableYield > 0
+              ? {
+                  inventory_product: {
+                    price: Number(harvestForm.retail_price),
+                    wholesale_price: Number(harvestForm.wholesale_price),
+                  },
+                }
+              : {}),
             sales: harvestSales.map((sale) => ({
               ...sale,
               full_name: sale.full_name.trim(),
@@ -632,6 +717,8 @@ export default function CropPlanRecordsModal({
     (total, sale) => total + numberValue(sale.quantity_sold),
     0,
   );
+  const inventoryUnit =
+    harvestForm.harvest_unit || harvestForm.yield_unit || "unit";
 
   const title =
     editor === "harvest"
@@ -664,7 +751,7 @@ export default function CropPlanRecordsModal({
                 }
                 className={inputClass}
               >
-                {allowedPlans.map((cropPlan) => (
+                {harvestablePlans.map((cropPlan) => (
                   <option key={cropPlan.id} value={cropPlan.id}>
                     {cropPlan.crop_name}
                     {cropPlan.season ? ` · ${cropPlan.season}` : ""}
@@ -695,10 +782,34 @@ export default function CropPlanRecordsModal({
                 }
                 className={inputClass}
               />
+              {projectedHarvestDate && (
+                <span className="mt-1 block font-normal text-gray-500">
+                  Projected harvest date: {formatDate(projectedHarvestDate)}
+                </span>
+              )}
             </label>
+            {(needsHarvestReason || harvestForm.harvest_reason) && (
+              <label className="block text-xs font-semibold text-gray-700 sm:col-span-2">
+                {needsHarvestReason
+                  ? `Reason for harvesting ${harvestTiming} the projected date *`
+                  : "Harvest date reason"}
+                <textarea
+                  rows={2}
+                  required={needsHarvestReason}
+                  value={harvestForm.harvest_reason}
+                  onChange={(event) =>
+                    setHarvestForm((current) => ({
+                      ...current,
+                      harvest_reason: event.target.value,
+                    }))
+                  }
+                  className={inputClass}
+                />
+              </label>
+            )}
             <label className="block text-xs font-semibold text-gray-700">
               Status
-              <input
+              <select
                 value={harvestForm.status}
                 onChange={(event) =>
                   setHarvestForm((current) => ({
@@ -706,8 +817,24 @@ export default function CropPlanRecordsModal({
                     status: event.target.value,
                   }))
                 }
-                className={inputClass}
-              />
+                className={`${inputClass} capitalize`}
+              >
+                {!harvestStatusOptions.includes(harvestForm.status) && (
+                  <option value={harvestForm.status}>
+                    {harvestForm.status} (current)
+                  </option>
+                )}
+                {harvestStatusOptions.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block font-normal text-gray-500">
+                {isHarvestedStatus(harvestForm.status)
+                  ? "This crop cannot be harvested again after saving."
+                  : "More harvests can still be recorded for this crop."}
+              </span>
             </label>
             <label className="block text-xs font-semibold text-gray-700">
               Harvest quantity
@@ -793,6 +920,44 @@ export default function CropPlanRecordsModal({
                 ))}
               </select>
             </label>
+            {!editingId && (
+              <>
+                <label className="block text-xs font-semibold text-gray-700">
+                  Retail price (RWF / {inventoryUnit})
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required={yieldAvailableForSale > 0}
+                    value={harvestForm.retail_price}
+                    onChange={(event) =>
+                      setHarvestForm((current) => ({
+                        ...current,
+                        retail_price: event.target.value,
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-gray-700">
+                  Wholesale price (RWF / {inventoryUnit})
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required={yieldAvailableForSale > 0}
+                    value={harvestForm.wholesale_price}
+                    onChange={(event) =>
+                      setHarvestForm((current) => ({
+                        ...current,
+                        wholesale_price: event.target.value,
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </label>
+              </>
+            )}
             <label className="block text-xs font-semibold text-gray-700">
               Harvested by
               <select
@@ -1059,8 +1224,20 @@ export default function CropPlanRecordsModal({
                             className={inputClass}
                           />
                         </label>
+                        <BuyerCategoryFields
+                          value={sale}
+                          onChange={(changes) =>
+                            setHarvestSales((current) =>
+                              current.map((row, rowIndex) =>
+                                rowIndex === index
+                                  ? { ...row, ...changes }
+                                  : row,
+                              ),
+                            )
+                          }
+                        />
                         <label className="block text-xs font-semibold text-gray-700">
-                          Purchased quantity *
+                          Purchased quantity ({inventoryUnit}) *
                           <input
                             required
                             type="number"
@@ -1095,7 +1272,7 @@ export default function CropPlanRecordsModal({
                           />
                         </label>
                         <label className="block text-xs font-semibold text-gray-700">
-                          Unit price (RWF) *
+                          Unit price (RWF / {inventoryUnit}) *
                           <input
                             required
                             type="number"
@@ -1140,6 +1317,20 @@ export default function CropPlanRecordsModal({
                             ))}
                           </select>
                         </label>
+                        <DeliveryFields
+                          required
+                          minDate={harvestForm.harvest_date}
+                          value={sale}
+                          onChange={(changes) =>
+                            setHarvestSales((current) =>
+                              current.map((row, rowIndex) =>
+                                rowIndex === index
+                                  ? { ...row, ...changes }
+                                  : row,
+                              ),
+                            )
+                          }
+                        />
                       </div>
                     </section>
                   ))}
@@ -1368,11 +1559,18 @@ export default function CropPlanRecordsModal({
         </div>
       ) : type === "harvests" ? (
         <div className="space-y-4">
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {planIsHarvested && (
+              <p className="mr-auto rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                This crop has already been harvested and cannot be harvested
+                again.
+              </p>
+            )}
             <button
               type="button"
               onClick={openNewHarvest}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#076935] px-3 py-2 text-sm font-bold text-white"
+              disabled={planIsHarvested}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#076935] px-3 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus size={15} />
               Record harvest
@@ -1400,6 +1598,14 @@ export default function CropPlanRecordsModal({
                     <tr key={harvest.id}>
                       <td className="whitespace-nowrap px-3 py-3">
                         {formatDate(harvest.harvest_date)}
+                        {harvest.harvest_reason && (
+                          <p
+                            title={harvest.harvest_reason}
+                            className="mt-1 max-w-[180px] truncate text-xs text-gray-500"
+                          >
+                            {harvest.harvest_reason}
+                          </p>
+                        )}
                       </td>
                       <td className="px-3 py-3">
                         {harvest.harvest_quantity ?? "—"}{" "}

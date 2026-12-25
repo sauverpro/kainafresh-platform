@@ -12,7 +12,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useStockStore } from "../../store/useStockStore";
+import { isFaultyStock, useStockStore } from "../../store/useStockStore";
 import Loader from "../Loader/Loader";
 import Modal from "../ui/Modal";
 import ConfirmDeleteModal from "../ui/ConfirmDeleteModal";
@@ -92,6 +92,14 @@ export default function StockDetail() {
             </h1>
           </div>
 
+          {isFaultyStock(selected) && (
+            <p role="alert" className="mb-4 max-w-[720px] rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+              <strong>Faulty. Returned by a harvest recall, do not sell.</strong>
+              <br />
+              Reason: {selected.recall_reason || "Not recorded"}
+            </p>
+          )}
+
           <div className="stock-detail-card">
             <div className="stock-detail-left">
               {selected.product_image ? (
@@ -151,6 +159,7 @@ export default function StockDetail() {
             </div>
           </div>
 
+          {!isFaultyStock(selected) && (
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem", maxWidth: 720, marginTop: "1rem" }}>
             <button className="btn-danger-outline" onClick={() => setDeleteOpen(true)}>
               <Trash2 size={16} style={{ marginRight: 8 }} /> Delete
@@ -159,6 +168,7 @@ export default function StockDetail() {
               <Pencil size={16} style={{ marginRight: 8 }} /> Edit
             </button>
           </div>
+          )}
 
           {selected.created_at && (
             <p className="text-light" style={{ marginTop: "1rem", display: "flex", alignItems: "center", gap: 6 }}>

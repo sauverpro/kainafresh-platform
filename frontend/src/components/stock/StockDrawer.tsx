@@ -1,5 +1,5 @@
 import { X, Calendar, MapPin, Tag, CheckCircle, AlertTriangle, ImageOff, Edit3, PlusCircle, Sprout, ShieldCheck } from "lucide-react";
-import { type Stock } from "../../store/useStockStore";
+import { isFaultyStock, type Stock, type StockWriteOff } from "../../store/useStockStore";
 
 interface StockDrawerProps {
   stock: Stock | null;
@@ -7,6 +7,8 @@ interface StockDrawerProps {
   onClose: () => void;
   onEdit: (stock: Stock) => void;
   onQuickAdjust: (stock: Stock) => void;
+  onWriteOff: (stock: Stock) => void;
+  writeOffs: StockWriteOff[];
 }
 
 export default function StockDrawer({
@@ -15,12 +17,15 @@ export default function StockDrawer({
   onClose,
   onEdit,
   onQuickAdjust,
+  onWriteOff,
+  writeOffs,
 }: StockDrawerProps) {
   if (!open || !stock) return null;
 
   const qty = Number(stock.quantity) || 0;
   const isLow = qty > 0 && qty <= 10;
   const isOut = qty <= 0;
+  const isFaulty = isFaultyStock(stock);
 
   // Calculate days since harvest if available
   let harvestDaysAgo: number | null = null;
@@ -42,7 +47,11 @@ export default function StockDrawer({
                 <span className="rounded-lg bg-[#076935]/10 px-2.5 py-1 text-xs font-bold text-[#076935] dark:bg-green-500/20 dark:text-green-300">
                   Stock Entry №{stock.id}
                 </span>
-                {isOut ? (
+                {isFaulty ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 text-xs font-semibold text-white">
+                    <AlertTriangle size={12} /> Faulty
+                  </span>
+                ) : isOut ? (
                   <span className="flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-600 dark:bg-red-500/15 dark:text-red-400">
                     <AlertTriangle size={12} /> Out of Stock
                   </span>
@@ -96,10 +105,35 @@ export default function StockDrawer({
               </div>
             </div>
 
+            {isFaulty && (
+              <div className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                <p className="font-bold">Returned by a harvest recall. Do not sell.</p>
+                <p className="mt-2">Reason: {stock.recall_reason || "Not recorded"}</p>
+                <p className="mt-1">Action taken: {stock.recall_action || "Not recorded"}</p>
+                <p className="mt-2 text-xs">
+                  Change this quantity from its recall in Crop Planning → Harvest feedback.
+                </p>
+                {writeOffs.length > 0 && (
+                  <div className="mt-3 border-t border-red-200 pt-3 dark:border-red-500/30">
+                    <p className="font-bold">Already written off</p>
+                    <ul className="mt-1 space-y-1 text-xs">
+                      {writeOffs.map((item) => (
+                        <li key={item.id}>
+                          {item.write_off_date.slice(0, 10)}:{" "}
+                          {Number(item.quantity).toLocaleString()} {stock.unit_code ?? "units"},{" "}
+                          {item.disposal_method.toLowerCase()} ({item.reason})
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Current Available Stock Stats */}
             <div className="mt-5 rounded-2xl border border-gray-200 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-gray-800">
               <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                Available Warehouse Quantity
+                {isFaulty ? "Faulty Returned Quantity" : "Available Warehouse Quantity"}
               </span>
               <div className="mt-1 flex items-baseline justify-between">
                 <span className="text-2xl font-black text-gray-900 dark:text-white">
@@ -108,16 +142,18 @@ export default function StockDrawer({
                     {stock.unit_name ?? stock.unit_code ?? "units"}
                   </span>
                 </span>
+                {!isFaulty && (
                 <button
                   onClick={() => onQuickAdjust(stock)}
                   className="flex items-center gap-1 rounded-xl bg-[#076935]/10 px-3 py-1.5 text-xs font-bold text-[#076935] hover:bg-[#076935]/20 dark:bg-green-500/20 dark:text-green-300"
                 >
                   <PlusCircle size={14} /> Adjust Qty
                 </button>
+                )}
               </div>
 
               {/* Progress Level Bar */}
-              <div className="mt-3">
+              <div className={isFaulty ? "hidden" : "mt-3"}>
                 <div className="flex items-center justify-between text-[11px] text-gray-500 mb-1">
                   <span>Stock Status Level</span>
                   <span>{qty > 100 ? "Optimal (100%)" : `${Math.min(100, Math.round((qty / 100) * 100))}% Capacity`}</span>
@@ -205,15 +241,32 @@ export default function StockDrawer({
                 </div>
                 <div className="flex items-center justify-between rounded-lg bg-gray-50 p-2.5 dark:bg-white/5">
                   <span className="flex items-center gap-1.5 font-medium text-gray-700 dark:text-gray-300">
-                    <ShieldCheck size={14} className="text-[#076935] dark:text-green-400" /> Quality Checked (Grade {stock.grade || "A"})
+                    <ShieldCheck size={14} className={isFaulty ? "text-red-600" : "text-[#076935] dark:text-green-400"} />{" "}
+                    {isFaulty ? "Recalled by customer" : `Quality Checked (Grade ${stock.grade || "A"})`}
                   </span>
-                  <span className="text-gray-400">Passed</span>
+                  <span className={isFaulty ? "font-semibold text-red-600" : "text-gray-400"}>
+                    {isFaulty ? "Faulty" : "Passed"}
+                  </span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Footer Actions */}
+          {isFaulty && (
+            <div className="mt-6 border-t border-gray-100 pt-4 dark:border-white/10">
+              <button
+                onClick={() => {
+                  onClose();
+                  onWriteOff(stock);
+                }}
+                className="w-full rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700"
+              >
+                Write off
+              </button>
+            </div>
+          )}
+          {!isFaulty && (
           <div className="mt-6 border-t border-gray-100 pt-4 dark:border-white/10 flex items-center gap-2">
             <button
               onClick={() => {
@@ -234,6 +287,7 @@ export default function StockDrawer({
               <PlusCircle size={16} /> Restock / Adjust
             </button>
           </div>
+          )}
         </div>
       </div>
     </div>

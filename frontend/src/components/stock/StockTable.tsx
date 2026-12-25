@@ -17,11 +17,13 @@ import {
   MapPin,
   RefreshCw,
 } from "lucide-react";
-import { useStockStore, type Stock } from "../../store/useStockStore";
+import { isFaultyStock, useStockStore, type Stock } from "../../store/useStockStore";
 import TableSkeleton from "../ui/TableSkeleton";
 import ConfirmDeleteModal from "../ui/ConfirmDeleteModal";
 import StockAdjustModal from "./StockAdjustModal";
 import StockDrawer from "./StockDrawer";
+import StockWriteOffHistory from "./StockWriteOffHistory";
+import StockWriteOffModal from "./StockWriteOffModal";
 import { toast } from "sonner";
 
 interface StockTableProps {
@@ -32,9 +34,11 @@ interface StockTableProps {
 
 const LOW_STOCK_THRESHOLD = 10;
 
-type StockStatus = "in stock" | "low stock" | "out of stock";
+type StockStatus = "in stock" | "low stock" | "out of stock" | "faulty";
 
-const stockStatus = (qty: number): StockStatus => {
+const stockStatus = (stock: Stock): StockStatus => {
+  if (isFaultyStock(stock)) return "faulty";
+  const qty = Number(stock.quantity);
   if (qty <= 0) return "out of stock";
   if (qty <= LOW_STOCK_THRESHOLD) return "low stock";
   return "in stock";
@@ -46,22 +50,35 @@ const formatQty = (qty: number): string => {
 };
 
 export default function StockTable({ onAdd, onEdit }: StockTableProps) {
-  const { stocks, loading, fetchStocks, deleteStock } = useStockStore();
+  const {
+    stocks: allStocks,
+    writeOffs,
+    loading,
+    fetchStocks,
+    fetchWriteOffs,
+    deleteStock,
+  } = useStockStore();
+  // Faulty batches that are fully written off only live on in the history.
+  const stocks = allStocks.filter(
+    (s) => !isFaultyStock(s) || Number(s.quantity) > 0,
+  );
 
   // Search & Filter States
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "in" | "low" | "out">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "in" | "low" | "out" | "faulty" | "written">("all");
   const [plotFilter, setPlotFilter] = useState<string>("all");
 
   // Modal & Drawer States
   const [deleteTarget, setDeleteTarget] = useState<Stock | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [adjustTarget, setAdjustTarget] = useState<Stock | null>(null);
+  const [writeOffTarget, setWriteOffTarget] = useState<Stock | null>(null);
   const [drawerTarget, setDrawerTarget] = useState<Stock | null>(null);
 
   useEffect(() => {
     fetchStocks();
-  }, [fetchStocks]);
+    fetchWriteOffs();
+  }, [fetchStocks, fetchWriteOffs]);
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -78,9 +95,12 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
 
   // Calculations for Summary Bento Cards
   const totalEntries = stocks.length;
-  const totalVolume = stocks.reduce((sum, s) => sum + Number(s.quantity), 0);
-  const lowStockCount = stocks.filter((s) => stockStatus(Number(s.quantity)) === "low stock").length;
-  const outOfStockCount = stocks.filter((s) => stockStatus(Number(s.quantity)) === "out of stock").length;
+  // Faulty returns are not available stock, so they are totalled separately.
+  const faultyStocks = stocks.filter(isFaultyStock);
+  const faultyVolume = faultyStocks.reduce((sum, s) => sum + Number(s.quantity), 0);
+  const totalVolume = stocks.filter((s) => !isFaultyStock(s)).reduce((sum, s) => sum + Number(s.quantity), 0);
+  const lowStockCount = stocks.filter((s) => stockStatus(s) === "low stock").length;
+  const outOfStockCount = stocks.filter((s) => stockStatus(s) === "out of stock").length;
 
   // Extract unique farm plots
   const uniquePlots = Array.from(
@@ -89,7 +109,8 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
 
   // Filtered Stock List
   const filteredStocks = stocks.filter((s) => {
-    const status = stockStatus(Number(s.quantity));
+    const status = stockStatus(s);
+    if (statusFilter === "faulty" && status !== "faulty") return false;
     if (statusFilter === "in" && status !== "in stock") return false;
     if (statusFilter === "low" && status !== "low stock") return false;
     if (statusFilter === "out" && status !== "out of stock") return false;
@@ -124,7 +145,10 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => fetchStocks()}
+            onClick={() => {
+              fetchStocks();
+              fetchWriteOffs();
+            }}
             className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-white/5"
             title="Refresh Stock List"
           >
@@ -172,6 +196,11 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
                 {formatQty(totalVolume)}{" "}
                 <span className="text-xs font-normal text-gray-400">units</span>
               </p>
+              {faultyVolume > 0 && (
+                <p className="mt-1 text-xs font-semibold text-red-600 dark:text-red-400">
+                  + {formatQty(faultyVolume)} faulty, not sellable
+                </p>
+              )}
             </div>
             <span className="flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
               Warehouse Qty
@@ -260,10 +289,32 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
           >
             Out of Stock ({outOfStockCount})
           </button>
+          <button
+            onClick={() => setStatusFilter("faulty")}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+              statusFilter === "faulty"
+                ? "bg-white text-red-600 shadow-xs dark:bg-gray-800 dark:text-red-400"
+                : "text-gray-500 hover:text-gray-800 dark:text-gray-400"
+            }`}
+          >
+            Faulty ({faultyStocks.length})
+          </button>
+          <button
+            onClick={() => setStatusFilter("written")}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+              statusFilter === "written"
+                ? "bg-white text-gray-900 shadow-xs dark:bg-gray-800 dark:text-white"
+                : "text-gray-500 hover:text-gray-800 dark:text-gray-400"
+            }`}
+          >
+            Written off ({writeOffs.length})
+          </button>
         </div>
 
         {/* Search & Farm Plot Dropdown */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div
+          className={`flex-wrap items-center gap-3 ${statusFilter === "written" ? "hidden" : "flex"}`}
+        >
           <div className="relative flex-1 min-w-[200px]">
             <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
@@ -297,6 +348,9 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
 
       {/* 3. Stock Data Table */}
       <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-white/10 dark:bg-gray-900">
+        {statusFilter === "written" ? (
+          <StockWriteOffHistory writeOffs={writeOffs} />
+        ) : (
         <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase tracking-wider dark:bg-white/5 dark:border-white/10 dark:text-gray-400">
@@ -326,7 +380,7 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
                   </tr>
                 ) : (
                   filteredStocks.map((stock) => {
-                    const status = stockStatus(Number(stock.quantity));
+                    const status = stockStatus(stock);
                     const qty = Number(stock.quantity);
 
                     return (
@@ -393,7 +447,7 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
                           <div>
                             <span
                               className={`text-sm font-bold ${
-                                status === "out of stock"
+                                status === "out of stock" || status === "faulty"
                                   ? "text-red-600 dark:text-red-400"
                                   : status === "low stock"
                                   ? "text-amber-600 dark:text-amber-400"
@@ -406,7 +460,7 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
                             <div className="mt-1 h-1.5 w-20 rounded-full bg-gray-100 dark:bg-white/10 overflow-hidden">
                               <div
                                 className={`h-full rounded-full ${
-                                  status === "out of stock"
+                                  status === "out of stock" || status === "faulty"
                                     ? "bg-red-500"
                                     : status === "low stock"
                                     ? "bg-amber-500"
@@ -432,6 +486,16 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
 
                         {/* Status */}
                         <td className="px-5 py-4">
+                          {status === "faulty" && (
+                            <>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 text-xs font-semibold text-white">
+                                <AlertTriangle size={12} /> Faulty
+                              </span>
+                              <p className="mt-1 max-w-44 truncate text-[11px] text-gray-500" title={stock.recall_reason ?? undefined}>
+                                {stock.recall_reason}
+                              </p>
+                            </>
+                          )}
                           {status === "in stock" && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700 dark:bg-green-500/15 dark:text-green-300">
                               <CheckCircle size={12} /> In Stock
@@ -455,6 +519,15 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
                           onClick={(e) => e.stopPropagation()} // Prevent triggering drawer
                         >
                           <div className="flex items-center justify-end gap-1">
+                            {status === "faulty" && (
+                              <button
+                                onClick={() => setWriteOffTarget(stock)}
+                                className="rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-white/10"
+                              >
+                                Write off
+                              </button>
+                            )}
+                            {status !== "faulty" && (
                             <button
                               onClick={() => setAdjustTarget(stock)}
                               className="rounded-lg p-1.5 text-[#076935] hover:bg-green-50 dark:text-green-400 dark:hover:bg-white/10"
@@ -462,6 +535,7 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
                             >
                               <PlusCircle size={16} />
                             </button>
+                            )}
                             <button
                               onClick={() => setDrawerTarget(stock)}
                               className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/10"
@@ -469,6 +543,8 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
                             >
                               <Eye size={16} />
                             </button>
+                            {status !== "faulty" && (
+                            <>
                             <button
                               onClick={() => onEdit(stock)}
                               className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/10"
@@ -483,6 +559,8 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
                             >
                               <Trash2 size={16} />
                             </button>
+                            </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -492,6 +570,7 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
               </tbody>
             </table>
           </div>
+        )}
         </div>
 
       {/* Delete Confirmation Modal */}
@@ -512,6 +591,13 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
         onClose={() => setAdjustTarget(null)}
       />
 
+      {writeOffTarget && (
+        <StockWriteOffModal
+          stock={writeOffTarget}
+          onClose={() => setWriteOffTarget(null)}
+        />
+      )}
+
       {/* Stock Detail Slide-Over Drawer */}
       <StockDrawer
         open={Boolean(drawerTarget)}
@@ -519,6 +605,12 @@ export default function StockTable({ onAdd, onEdit }: StockTableProps) {
         onClose={() => setDrawerTarget(null)}
         onEdit={(s) => onEdit(s)}
         onQuickAdjust={(s) => setAdjustTarget(s)}
+        onWriteOff={(s) => setWriteOffTarget(s)}
+        writeOffs={writeOffs.filter(
+          (item) =>
+            String(item.harvest_recall_id) ===
+            String(drawerTarget?.harvest_recall_id),
+        )}
       />
     </div>
   );
