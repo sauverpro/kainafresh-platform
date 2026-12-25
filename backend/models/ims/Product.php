@@ -20,6 +20,19 @@ class Product extends Model
 
     ];
 
+    public function findByName($name)
+    {
+        $statement = $this->db->prepare(
+            'SELECT * FROM `products`
+             WHERE LOWER(TRIM(`name`)) = LOWER(TRIM(?))
+             ORDER BY `id` ASC LIMIT 1'
+        );
+        $statement->bind_param('s', $name);
+        $statement->execute();
+
+        return $this->fetchOne($statement->get_result());
+    }
+
     /**
      * Get all products with their unit information.
      */

@@ -11,6 +11,8 @@ class FarmCustomer extends Model
         'full_name',
         'phone',
         'email',
+        'address',
+        'tin_number',
     ];
 
     public function farm($customerId)
@@ -32,5 +34,18 @@ class FarmCustomer extends Model
         $statement->execute();
 
         return (bool) $statement->get_result()->fetch_assoc();
+    }
+
+    public function findByPhone($farmId, $phone)
+    {
+        $statement = $this->db->prepare(
+            'SELECT * FROM `farm_customers`
+             WHERE `farm_id` = ? AND `phone` = ?
+             ORDER BY `id` ASC LIMIT 1'
+        );
+        $statement->bind_param('is', $farmId, $phone);
+        $statement->execute();
+
+        return $this->fetchOne($statement->get_result());
     }
 }

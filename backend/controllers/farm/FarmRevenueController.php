@@ -83,6 +83,22 @@ class FarmRevenueController extends FarmFinanceController
         if (!$payload) {
             $this->jsonResponse(['success' => false, 'message' => 'No revenue fields provided'], 422);
         }
+        $existingHarvestId = !empty($existing['harvest_id'])
+            ? (string) $existing['harvest_id']
+            : null;
+        $requestedHarvestId = $payload['harvest_id'] ?? $existingHarvestId;
+        $requestedHarvestId = !empty($requestedHarvestId)
+            ? (string) $requestedHarvestId
+            : null;
+        if (
+            $existingHarvestId !== $requestedHarvestId &&
+            ($existingHarvestId !== null || $requestedHarvestId !== null)
+        ) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'A revenue record linked to a harvest cannot be moved to another harvest.',
+            ], 409);
+        }
 
         $mergedData = array_merge($existing, $payload);
         $newCustomer = $this->validatedNewCustomer($data['new_customer'] ?? null);
@@ -113,11 +129,43 @@ class FarmRevenueController extends FarmFinanceController
     public function delete($id)
     {
         $id = (int) $id;
-        if ($id <= 0 || !$this->revenueModel->find($id)) {
+        $revenue = $id > 0 ? $this->revenueModel->find($id) : null;
+        if (!$revenue) {
             $this->jsonResponse(['success' => false, 'message' => 'Revenue record not found'], 404);
         }
+        $connection = Database::getInstance()->getConnection();
+        $hasHarvestTransaction = !empty($revenue['harvest_id']);
+        if ($hasHarvestTransaction) {
+            if (!$connection->begin_transaction()) {
+                $this->jsonResponse([
+                    'success' => false,
+                    'message' => 'The revenue transaction could not be started.',
+                ], 500);
+            }
+            $harvestId = (int) $revenue['harvest_id'];
+            $harvestLock = $connection->prepare(
+                'SELECT `id` FROM `havests` WHERE `id` = ? FOR UPDATE'
+            );
+            $harvestLock->bind_param('i', $harvestId);
+            $harvestLock->execute();
+            if (!$harvestLock->get_result()->fetch_assoc()) {
+                $connection->rollback();
+                $this->jsonResponse(['success' => false, 'message' => 'Linked harvest not found.'], 409);
+            }
+            if (!$this->adjustHarvestStock($connection, $harvestId, -(float) $revenue['quantity_sold'])) {
+                $connection->rollback();
+                $this->jsonResponse(['success' => false, 'message' => 'Harvest inventory could not be restored.'], 500);
+            }
+        }
         if (!$this->revenueModel->delete($id)) {
+            if ($hasHarvestTransaction) {
+                $connection->rollback();
+            }
             $this->jsonResponse(['success' => false, 'message' => 'Revenue record could not be deleted'], 500);
+        }
+        if ($hasHarvestTransaction && !$connection->commit()) {
+            $connection->rollback();
+            $this->jsonResponse(['success' => false, 'message' => 'Revenue deletion could not be completed.'], 500);
         }
 
         $this->jsonResponse(['success' => true, 'message' => 'Revenue record deleted successfully']);
@@ -233,12 +281,16 @@ class FarmRevenueController extends FarmFinanceController
             'full_name' => $fullName,
             'phone' => $phone,
             'email' => $email === '' ? null : $email,
+            'address' => $this->optionalText($data['address'] ?? null),
+            'tin_number' => $this->optionalText($data['tin_number'] ?? null),
         ];
     }
 
     private function persistRevenue($payload, $newCustomer, $revenueId = null)
     {
-        if ($newCustomer === null) {
+        $connection = Database::getInstance()->getConnection();
+        $requiresTransaction = $newCustomer !== null || !empty($payload['harvest_id']);
+        if (!$requiresTransaction) {
             if ($revenueId === null) {
                 return $this->revenueModel->create($payload);
             }
@@ -248,7 +300,6 @@ class FarmRevenueController extends FarmFinanceController
             return $this->revenueModel->find($revenueId);
         }
 
-        $connection = Database::getInstance()->getConnection();
         if (!$connection->begin_transaction()) {
             $this->jsonResponse([
                 'success' => false,
@@ -256,24 +307,58 @@ class FarmRevenueController extends FarmFinanceController
             ], 500);
         }
 
-        $customer = $this->farmCustomerModel->create([
-            'farm_id' => $payload['farm_id'],
-            'full_name' => $newCustomer['full_name'],
-            'phone' => $newCustomer['phone'],
-            'email' => $newCustomer['email'],
-        ]);
-        if (!$customer) {
-            $connection->rollback();
-            $this->jsonResponse(['success' => false, 'message' => 'New customer could not be saved.'], 500);
+        if (!empty($payload['harvest_id'])) {
+            $capacityError = $this->lockAndValidateHarvestSale(
+                $connection,
+                $payload,
+                $revenueId
+            );
+            if ($capacityError !== null) {
+                $connection->rollback();
+                $this->jsonResponse(['success' => false, 'message' => $capacityError], 422);
+            }
         }
 
-        $payload['farm_customer_id'] = (int) $customer['id'];
+        if ($newCustomer !== null) {
+            $customer = $this->farmCustomerModel->create([
+                'farm_id' => $payload['farm_id'],
+                'full_name' => $newCustomer['full_name'],
+                'phone' => $newCustomer['phone'],
+                'email' => $newCustomer['email'],
+                'address' => $newCustomer['address'],
+                'tin_number' => $newCustomer['tin_number'],
+            ]);
+            if (!$customer) {
+                $connection->rollback();
+                $this->jsonResponse(['success' => false, 'message' => 'New customer could not be saved.'], 500);
+            }
+            $payload['farm_customer_id'] = (int) $customer['id'];
+        }
+
+        $existing = $revenueId === null ? null : $this->revenueModel->find($revenueId);
         if ($revenueId === null) {
             $revenue = $this->revenueModel->create($payload);
         } elseif ($this->revenueModel->update($revenueId, $payload)) {
             $revenue = $this->revenueModel->find($revenueId);
         } else {
             $revenue = false;
+        }
+
+        if (
+            $revenue &&
+            !empty($payload['harvest_id']) &&
+            !$this->adjustHarvestStock(
+                $connection,
+                (int) $payload['harvest_id'],
+                (float) $payload['quantity_sold'] -
+                    (float) ($existing['quantity_sold'] ?? 0)
+            )
+        ) {
+            $connection->rollback();
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'The remaining harvest inventory is insufficient for this sale.',
+            ], 422);
         }
 
         if (!$revenue || !$connection->commit()) {
@@ -285,5 +370,79 @@ class FarmRevenueController extends FarmFinanceController
         }
 
         return $revenue;
+    }
+
+    private function lockAndValidateHarvestSale($connection, $payload, $revenueId)
+    {
+        $harvestId = (int) $payload['harvest_id'];
+        $statement = $connection->prepare(
+            'SELECT `harvested_yield`, `harvest_quantity`
+             FROM `havests` WHERE `id` = ? FOR UPDATE'
+        );
+        $statement->bind_param('i', $harvestId);
+        $statement->execute();
+        $harvest = $statement->get_result()->fetch_assoc();
+        if (!$harvest) {
+            return 'Linked harvest not found.';
+        }
+
+        $yield = $harvest['harvested_yield'];
+        if ($yield === null || $yield === '') {
+            $yield = $harvest['harvest_quantity'];
+        }
+        if (!is_numeric($yield) || (float) $yield <= 0) {
+            return 'The linked harvest has no positive yield available for sale.';
+        }
+
+        $salesSql = 'SELECT COALESCE(SUM(`quantity_sold`), 0) AS `quantity`
+                     FROM `farm_revenues` WHERE `harvest_id` = ?';
+        if ($revenueId !== null) {
+            $salesSql .= ' AND `id` != ?';
+        }
+        $salesStatement = $connection->prepare($salesSql);
+        $harvestId = (int) $payload['harvest_id'];
+        if ($revenueId !== null) {
+            $salesStatement->bind_param('ii', $harvestId, $revenueId);
+        } else {
+            $salesStatement->bind_param('i', $harvestId);
+        }
+        $salesStatement->execute();
+        $sales = $salesStatement->get_result()->fetch_assoc();
+        if (
+            (float) ($sales['quantity'] ?? 0) +
+            (float) $payload['quantity_sold'] >
+            (float) $yield + 0.0005
+        ) {
+            return 'The sale quantity exceeds the unsold quantity from this harvest.';
+        }
+
+        return null;
+    }
+
+    private function adjustHarvestStock($connection, $harvestId, $quantityDelta)
+    {
+        $statement = $connection->prepare(
+            'SELECT `id`, `quantity` FROM `stocks`
+             WHERE `harvest_id` = ? LIMIT 1 FOR UPDATE'
+        );
+        $statement->bind_param('i', $harvestId);
+        $statement->execute();
+        $stock = $statement->get_result()->fetch_assoc();
+        if (!$stock) {
+            return true;
+        }
+
+        $newQuantity = (float) $stock['quantity'] - $quantityDelta;
+        if ($newQuantity < -0.0005) {
+            return false;
+        }
+        $newQuantity = max(0, round($newQuantity, 3));
+        $update = $connection->prepare(
+            'UPDATE `stocks` SET `quantity` = ? WHERE `id` = ?'
+        );
+        $stockId = (int) $stock['id'];
+        $update->bind_param('di', $newQuantity, $stockId);
+
+        return $update->execute();
     }
 }

@@ -51,7 +51,7 @@ class FarmCustomerController extends FarmFinanceController
 
         $data = $this->getRequestData();
         $fields = array_intersect_key($data, array_flip([
-            'farm_id', 'full_name', 'phone', 'email',
+            'farm_id', 'full_name', 'phone', 'email', 'address', 'tin_number',
         ]));
         if (!$fields) {
             $this->jsonResponse(['success' => false, 'message' => 'No customer fields provided'], 422);
@@ -113,12 +113,18 @@ class FarmCustomerController extends FarmFinanceController
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $this->jsonResponse(['success' => false, 'message' => 'Enter a valid customer email address.'], 422);
         }
+        $tinNumber = trim((string) ($data['tin_number'] ?? ''));
+        if (strlen($tinNumber) > 40) {
+            $this->jsonResponse(['success' => false, 'message' => 'TIN number cannot exceed 40 characters.'], 422);
+        }
 
         return [
             'farm_id' => $farmId,
             'full_name' => $fullName,
             'phone' => $phone,
             'email' => $email === '' ? null : $email,
+            'address' => $this->optionalText($data['address'] ?? null),
+            'tin_number' => $tinNumber === '' ? null : $tinNumber,
         ];
     }
 }

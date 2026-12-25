@@ -13,7 +13,9 @@ class Stock extends Model
         'quantity',
         'farm_plot',
         'harvest_date',
-        'pack_date'
+        'pack_date',
+        'harvest_id',
+        'harvest_quantity_added',
     ];
 
     /**

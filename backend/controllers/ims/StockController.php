@@ -116,6 +116,15 @@ class StockController extends BaseController
             return;
       }
         $data = $this->getRequestData();
+        $data = array_intersect_key($data, array_flip([
+            'productid',
+            'variety',
+            'grade',
+            'quantity',
+            'farm_plot',
+            'harvest_date',
+            'pack_date',
+        ]));
 
         /*
          * Validate required fields.
@@ -270,8 +279,23 @@ class StockController extends BaseController
 
             return;
         }
+        if (!empty($existingStock['harvest_id'])) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Harvest-linked stock must be changed through its harvest record.',
+            ], 409);
+        }
 
         $data = $this->getRequestData();
+        $data = array_intersect_key($data, array_flip([
+            'productid',
+            'variety',
+            'grade',
+            'quantity',
+            'farm_plot',
+            'harvest_date',
+            'pack_date',
+        ]));
 
         /*
          * Validate product if provided.
@@ -419,6 +443,12 @@ class StockController extends BaseController
             ], 404);
 
             return;
+        }
+        if (!empty($existingStock['harvest_id'])) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'Harvest-linked stock must be removed through its harvest record.',
+            ], 409);
         }
 
         /*

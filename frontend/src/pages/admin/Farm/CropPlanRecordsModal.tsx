@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { LoaderCircle, Pencil, Plus } from "lucide-react";
+import { LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "../../../components/ui/Modal";
-import { apiGet, apiPost, apiPut } from "../../../api/client";
+import {
+  apiGet,
+  apiPost,
+  apiPostFormData,
+  apiPut,
+} from "../../../api/client";
 
 interface ApiResponse<T> {
   success: boolean;
@@ -83,6 +88,16 @@ interface HarvestForm {
   harvest_quality: string;
 }
 
+interface HarvestSaleForm {
+  full_name: string;
+  phone: string;
+  tin_number: string;
+  address: string;
+  quantity_sold: string;
+  unit_price: string;
+  payment_method: string;
+}
+
 interface InputUsageForm {
   crop_plan_id: string;
   farm_input_id: string;
@@ -115,6 +130,14 @@ const harvestQualityOptions = [
   "Grade B(Good)",
   "Grade C (Fair)",
   "Reject",
+];
+const paymentMethods = [
+  "Cash",
+  "Bank Transfer",
+  "Mobile Money",
+  "Card",
+  "Credit",
+  "Other",
 ];
 
 function todayDate(): string {
@@ -177,6 +200,18 @@ function emptyHarvestForm(plan: CropPlanRecord): HarvestForm {
   };
 }
 
+function emptyHarvestSale(): HarvestSaleForm {
+  return {
+    full_name: "",
+    phone: "",
+    tin_number: "",
+    address: "",
+    quantity_sold: "",
+    unit_price: "",
+    payment_method: "Cash",
+  };
+}
+
 function emptyUsageForm(plan: CropPlanRecord): InputUsageForm {
   return {
     crop_plan_id: String(plan.id),
@@ -211,6 +246,9 @@ export default function CropPlanRecordsModal({
   const [harvestForm, setHarvestForm] = useState<HarvestForm>(() =>
     emptyHarvestForm(plan),
   );
+  const [harvestSales, setHarvestSales] = useState<HarvestSaleForm[]>([]);
+  const [harvestImage, setHarvestImage] = useState<File | null>(null);
+  const harvestImageInputRef = useRef<HTMLInputElement>(null);
   const [usageForm, setUsageForm] = useState<InputUsageForm>(() =>
     emptyUsageForm(plan),
   );
@@ -298,6 +336,11 @@ export default function CropPlanRecordsModal({
 
   const openNewHarvest = () => {
     setHarvestForm(emptyHarvestForm(plan));
+    setHarvestSales([]);
+    setHarvestImage(null);
+    if (harvestImageInputRef.current) {
+      harvestImageInputRef.current.value = "";
+    }
     setEditingId(null);
     setEditor("harvest");
   };
@@ -320,6 +363,11 @@ export default function CropPlanRecordsModal({
       status: harvest.status || "harvested",
       harvest_quality: harvest.harvest_quality || "",
     });
+    setHarvestSales([]);
+    setHarvestImage(null);
+    if (harvestImageInputRef.current) {
+      harvestImageInputRef.current.value = "";
+    }
     setEditingId(harvest.id);
     setEditor("harvest");
   };
@@ -351,6 +399,54 @@ export default function CropPlanRecordsModal({
       return;
     }
 
+    const availableYield = Number(
+      harvestForm.harvested_yield.trim() !== ""
+        ? harvestForm.harvested_yield
+        : harvestForm.harvest_quantity,
+    );
+    if (
+      harvestImage &&
+      (!Number.isFinite(availableYield) || availableYield <= 0)
+    ) {
+      toast.error(
+        "Enter a positive harvested yield to add this image to inventory.",
+      );
+      return;
+    }
+    if (harvestImage && harvestImage.size > 5 * 1024 * 1024) {
+      toast.error("The harvested crop image cannot exceed 5 MB.");
+      return;
+    }
+    const totalSold = harvestSales.reduce(
+      (total, sale) => total + numberValue(sale.quantity_sold),
+      0,
+    );
+    if (harvestSales.length > 0) {
+      if (!Number.isFinite(availableYield) || availableYield <= 0) {
+        toast.error("Enter a positive harvested yield before recording sales.");
+        return;
+      }
+      if (
+        harvestSales.some(
+          (sale) =>
+            !sale.full_name.trim() ||
+            !sale.phone.trim() ||
+            !sale.address.trim() ||
+            !Number.isFinite(Number(sale.quantity_sold)) ||
+            Number(sale.quantity_sold) <= 0 ||
+            !Number.isFinite(Number(sale.unit_price)) ||
+            Number(sale.unit_price) <= 0,
+        )
+      ) {
+        toast.error("Complete each purchaser's contact and sale details.");
+        return;
+      }
+      if (totalSold > availableYield + 0.0005) {
+        toast.error("Total purchases cannot exceed the harvested yield.");
+        return;
+      }
+    }
+
     const payload = {
       crop_plan_id: Number(harvestForm.crop_plan_id),
       harvest_date: harvestForm.harvest_date,
@@ -370,16 +466,39 @@ export default function CropPlanRecordsModal({
       notes: harvestForm.notes.trim() || null,
       status: harvestForm.status.trim() || "harvested",
       harvest_quality: harvestForm.harvest_quality.trim() || null,
+      ...(!editingId
+        ? {
+            sales: harvestSales.map((sale) => ({
+              ...sale,
+              full_name: sale.full_name.trim(),
+              phone: sale.phone.trim(),
+              tin_number: sale.tin_number.trim() || null,
+              address: sale.address.trim(),
+              quantity_sold: Number(sale.quantity_sold),
+              unit_price: Number(sale.unit_price),
+            })),
+          }
+        : {}),
     };
 
     try {
       setIsSaving(true);
+      const formData = new FormData();
+      formData.append("payload", JSON.stringify(payload));
+      if (harvestImage) {
+        formData.append("harvest_image", harvestImage);
+      }
       const response = editingId
         ? await apiPut<ApiResponse<HarvestRecord>>(
             `/api/harvests/${editingId}`,
             payload,
           )
-        : await apiPost<ApiResponse<HarvestRecord>>("/api/harvests", payload);
+        : harvestImage
+          ? await apiPostFormData<ApiResponse<HarvestRecord>>(
+              "/api/harvests",
+              formData,
+            )
+          : await apiPost<ApiResponse<HarvestRecord>>("/api/harvests", payload);
       if (!response.success || !response.data) {
         throw new Error(response.message || "The harvest record could not be saved.");
       }
@@ -397,6 +516,10 @@ export default function CropPlanRecordsModal({
           : "Harvest recorded successfully.",
       );
       onHarvestChanged();
+      setHarvestImage(null);
+      if (harvestImageInputRef.current) {
+        harvestImageInputRef.current.value = "";
+      }
       backToRecords();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -499,6 +622,16 @@ export default function CropPlanRecordsModal({
       setIsSaving(false);
     }
   };
+
+  const yieldAvailableForSale = numberValue(
+    harvestForm.harvested_yield.trim() !== ""
+      ? harvestForm.harvested_yield
+      : harvestForm.harvest_quantity,
+  );
+  const purchaserQuantity = harvestSales.reduce(
+    (total, sale) => total + numberValue(sale.quantity_sold),
+    0,
+  );
 
   const title =
     editor === "harvest"
@@ -748,6 +881,284 @@ export default function CropPlanRecordsModal({
                 className={inputClass}
               />
             </label>
+            {!editingId && (
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-gray-700">
+                  Harvested crop image (optional)
+                  <input
+                    ref={harvestImageInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/gif,image/webp"
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0] ?? null;
+                      if (!file) {
+                        setHarvestImage(null);
+                        return;
+                      }
+                      if (
+                        ![
+                          "image/jpeg",
+                          "image/png",
+                          "image/gif",
+                          "image/webp",
+                        ].includes(file.type)
+                      ) {
+                        toast.error(
+                          "Choose a JPEG, PNG, GIF, or WebP image.",
+                        );
+                        event.currentTarget.value = "";
+                        setHarvestImage(null);
+                        return;
+                      }
+                      if (file.size > 5 * 1024 * 1024) {
+                        toast.error(
+                          "The harvested crop image cannot exceed 5 MB.",
+                        );
+                        event.currentTarget.value = "";
+                        setHarvestImage(null);
+                        return;
+                      }
+                      setHarvestImage(file);
+                    }}
+                    className={inputClass}
+                  />
+                </label>
+                {harvestImage && (
+                  <div className="mt-2 flex items-center justify-between gap-3 text-xs text-gray-600">
+                    <span className="truncate">{harvestImage.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHarvestImage(null);
+                        if (harvestImageInputRef.current) {
+                          harvestImageInputRef.current.value = "";
+                        }
+                      }}
+                      className="shrink-0 font-semibold text-red-600 hover:text-red-700"
+                    >
+                      Remove image
+                    </button>
+                  </div>
+                )}
+                <p className="mt-1 text-xs font-normal text-gray-500">
+                  The image will be used for this crop&apos;s inventory product.
+                  Maximum file size: 5 MB.
+                </p>
+              </div>
+            )}
+            {!editingId && (
+              <details className="rounded-xl border border-gray-200 p-4 sm:col-span-2">
+                <summary className="cursor-pointer font-semibold text-gray-900">
+                  Record purchasers and sales (optional)
+                </summary>
+                <p className="mt-2 text-sm text-gray-500">
+                  Record each purchaser&apos;s quantity, price, and payment
+                  method. Each purchase is added to farm finance, and the
+                  unsold yield is added to inventory. Total yield available
+                  for sale: {yieldAvailableForSale}{" "}
+                  {harvestForm.harvest_unit || harvestForm.yield_unit}
+                  {harvestSales.length > 0 && (
+                    <>
+                      {" · "}Remaining after these purchases:{" "}
+                      {Math.max(0, yieldAvailableForSale - purchaserQuantity)}
+                    </>
+                  )}
+                </p>
+                <div className="mt-4 space-y-4">
+                  {harvestSales.map((sale, index) => (
+                    <section
+                      key={index}
+                      className="rounded-lg border border-gray-200 p-3"
+                    >
+                      <div className="mb-3 flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-gray-800">
+                          Purchaser {index + 1}
+                        </h3>
+                        <button
+                          type="button"
+                          aria-label={`Remove purchaser ${index + 1}`}
+                          onClick={() =>
+                            setHarvestSales((current) =>
+                              current.filter((_, row) => row !== index),
+                            )
+                          }
+                          className="rounded p-1 text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="block text-xs font-semibold text-gray-700">
+                          Customer name *
+                          <input
+                            required
+                            maxLength={255}
+                            value={sale.full_name}
+                            onChange={(event) =>
+                              setHarvestSales((current) =>
+                                current.map((row, rowIndex) =>
+                                  rowIndex === index
+                                    ? { ...row, full_name: event.target.value }
+                                    : row,
+                                ),
+                              )
+                            }
+                            className={inputClass}
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-gray-700">
+                          Phone number *
+                          <input
+                            required
+                            maxLength={30}
+                            type="tel"
+                            value={sale.phone}
+                            onChange={(event) =>
+                              setHarvestSales((current) =>
+                                current.map((row, rowIndex) =>
+                                  rowIndex === index
+                                    ? { ...row, phone: event.target.value }
+                                    : row,
+                                ),
+                              )
+                            }
+                            className={inputClass}
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-gray-700">
+                          TIN number (optional)
+                          <input
+                            maxLength={40}
+                            value={sale.tin_number}
+                            onChange={(event) =>
+                              setHarvestSales((current) =>
+                                current.map((row, rowIndex) =>
+                                  rowIndex === index
+                                    ? { ...row, tin_number: event.target.value }
+                                    : row,
+                                ),
+                              )
+                            }
+                            className={inputClass}
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-gray-700">
+                          Address *
+                          <input
+                            required
+                            value={sale.address}
+                            onChange={(event) =>
+                              setHarvestSales((current) =>
+                                current.map((row, rowIndex) =>
+                                  rowIndex === index
+                                    ? { ...row, address: event.target.value }
+                                    : row,
+                                ),
+                              )
+                            }
+                            className={inputClass}
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-gray-700">
+                          Purchased quantity *
+                          <input
+                            required
+                            type="number"
+                            min="0.001"
+                            step="0.001"
+                            max={Math.max(
+                              0,
+                              yieldAvailableForSale -
+                                harvestSales.reduce(
+                                  (total, row, rowIndex) =>
+                                    total +
+                                    (rowIndex === index
+                                      ? 0
+                                      : numberValue(row.quantity_sold)),
+                                  0,
+                                ),
+                            )}
+                            value={sale.quantity_sold}
+                            onChange={(event) =>
+                              setHarvestSales((current) =>
+                                current.map((row, rowIndex) =>
+                                  rowIndex === index
+                                    ? {
+                                        ...row,
+                                        quantity_sold: event.target.value,
+                                      }
+                                    : row,
+                                ),
+                              )
+                            }
+                            className={inputClass}
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-gray-700">
+                          Unit price (RWF) *
+                          <input
+                            required
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            value={sale.unit_price}
+                            onChange={(event) =>
+                              setHarvestSales((current) =>
+                                current.map((row, rowIndex) =>
+                                  rowIndex === index
+                                    ? { ...row, unit_price: event.target.value }
+                                    : row,
+                                ),
+                              )
+                            }
+                            className={inputClass}
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-gray-700">
+                          Payment method *
+                          <select
+                            required
+                            value={sale.payment_method}
+                            onChange={(event) =>
+                              setHarvestSales((current) =>
+                                current.map((row, rowIndex) =>
+                                  rowIndex === index
+                                    ? {
+                                        ...row,
+                                        payment_method: event.target.value,
+                                      }
+                                    : row,
+                                ),
+                              )
+                            }
+                            className={inputClass}
+                          >
+                            {paymentMethods.map((method) => (
+                              <option key={method} value={method}>
+                                {method}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    </section>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setHarvestSales((current) => [
+                        ...current,
+                        emptyHarvestSale(),
+                      ])
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#076935] px-3 py-2 text-sm font-semibold text-[#076935] hover:bg-emerald-50"
+                  >
+                    <Plus size={16} />
+                    Add purchaser
+                  </button>
+                </div>
+              </details>
+            )}
           </div>
           <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
             <button
