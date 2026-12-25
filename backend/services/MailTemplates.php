@@ -159,6 +159,25 @@ class MailTemplates
         );
     }
 
+    /**
+     * @param array<string, string> $details unescaped template values
+     */
+    public function sendDeliveryConfirmation(string $email, array $details): bool
+    {
+        $html = $this->render('delivery_confirmation', array_map(
+            fn ($value) => htmlspecialchars($value, ENT_QUOTES, 'UTF-8'),
+            $details
+        ));
+
+        return $this->mailer->send(
+            $email,
+            'Please confirm your KainaFresh delivery',
+            $html,
+            "Hello {$details['customerName']},\n\nWhen your delivery of {$details['goods']} arrives, "
+                . "please confirm it here:\n{$details['confirmUrl']}"
+        );
+    }
+
     public function sendPasswordReset(
         string $email,
         string $customerName,

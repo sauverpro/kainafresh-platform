@@ -106,6 +106,7 @@ interface HarvestForm {
 interface HarvestSaleForm extends BuyerCategory, DeliveryDetails {
   full_name: string;
   phone: string;
+  email: string;
   tin_number: string;
   address: string;
   quantity_sold: string;
@@ -220,6 +221,7 @@ function emptyHarvestSale(): HarvestSaleForm {
   return {
     full_name: "",
     phone: "",
+    email: "",
     tin_number: "",
     address: "",
     quantity_sold: "",
@@ -557,6 +559,7 @@ export default function CropPlanRecordsModal({
               ...sale,
               full_name: sale.full_name.trim(),
               phone: sale.phone.trim(),
+              email: sale.email.trim() || null,
               tin_number: sale.tin_number.trim() || null,
               address: sale.address.trim(),
               quantity_sold: Number(sale.quantity_sold),
@@ -1183,6 +1186,24 @@ export default function CropPlanRecordsModal({
                                 current.map((row, rowIndex) =>
                                   rowIndex === index
                                     ? { ...row, phone: event.target.value }
+                                    : row,
+                                ),
+                              )
+                            }
+                            className={inputClass}
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-gray-700">
+                          Email (optional, for delivery confirmation)
+                          <input
+                            type="email"
+                            maxLength={255}
+                            value={sale.email}
+                            onChange={(event) =>
+                              setHarvestSales((current) =>
+                                current.map((row, rowIndex) =>
+                                  rowIndex === index
+                                    ? { ...row, email: event.target.value }
                                     : row,
                                 ),
                               )

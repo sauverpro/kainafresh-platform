@@ -626,6 +626,10 @@ class HarvestController extends BaseController
             $phone = trim((string) ($sale['phone'] ?? ''));
             $address = trim((string) ($sale['address'] ?? ''));
             $tinNumber = trim((string) ($sale['tin_number'] ?? ''));
+            $email = trim((string) ($sale['email'] ?? ''));
+            if ($email !== '' && (strlen($email) > 255 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
+                $this->jsonResponse(['success' => false, 'message' => 'Enter a valid purchaser email address.'], 422);
+            }
             $quantity = $sale['quantity_sold'] ?? null;
             $unitPrice = $sale['unit_price'] ?? null;
             $paymentMethod = trim((string) ($sale['payment_method'] ?? ''));
@@ -656,6 +660,7 @@ class HarvestController extends BaseController
             $validated[] = [
                 'full_name' => $name,
                 'phone' => $phone,
+                'email' => $email === '' ? null : $email,
                 'address' => $address,
                 'tin_number' => $tinNumber === '' ? null : $tinNumber,
                 'quantity_sold' => $quantity,
@@ -732,13 +737,17 @@ class HarvestController extends BaseController
             'buyer_market' => $sale['buyer_market'],
             'buyer_type' => $sale['buyer_type'],
         ];
+        // Leaving the email empty must not erase one saved earlier.
+        if ($sale['email'] !== null) {
+            $customerData['email'] = $sale['email'];
+        }
 
         if ($customer) {
             return $this->farmCustomerModel->update((int) $customer['id'], $customerData);
         }
 
         return $this->farmCustomerModel->create(array_merge(
-            ['farm_id' => $farmId, 'email' => null],
+            ['farm_id' => $farmId],
             $customerData
         ));
     }

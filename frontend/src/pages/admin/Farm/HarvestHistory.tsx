@@ -35,6 +35,8 @@ interface CropPlanRecord {
 interface FarmCustomerRecord {
   id: number | string;
   full_name: string;
+  email?: string | null;
+  phone?: string | null;
   buyer_market?: string | null;
   buyer_type?: string | null;
 }
@@ -43,6 +45,8 @@ interface CustomerRecord {
   id: number | string;
   first_name: string;
   last_name: string;
+  email?: string | null;
+  phone?: string | null;
 }
 
 interface EmployeeRecord {
@@ -277,6 +281,8 @@ export default function HarvestHistory({
         buyerCategory: [farmCustomer?.buyer_market, farmCustomer?.buyer_type]
           .filter(Boolean)
           .join(" · "),
+        email: (farmCustomer || customer)?.email || "",
+        phone: (farmCustomer || customer)?.phone || "",
       };
     },
   );

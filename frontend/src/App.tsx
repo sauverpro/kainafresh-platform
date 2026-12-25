@@ -87,6 +87,9 @@ const FarmRiskAssessment = lazy(
   () => import("./pages/admin/Farm/FarmRiskAssessment"),
 );
 
+// Public delivery confirmation (opened from the customer's private link)
+const ConfirmDelivery = lazy(() => import("./pages/delivery/ConfirmDelivery"));
+
 // Customer Portal Pages
 const CustomerLayout = lazy(() => import("./components/layout/CustomerLayout"));
 const CustomerDashboard = lazy(() => import("./pages/customer/CustomerDashboard"));
@@ -188,6 +191,7 @@ function App() {
               <Route path="/contact" element={<Contact />} />
               <Route path="/wholesale" element={<Wholesale />} />
               <Route path="/track-order" element={<TrackOrder />} />
+              <Route path="/confirm-delivery" element={<ConfirmDelivery />} />
 
               {/* Authenticated Dashboard */}
               <Route

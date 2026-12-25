@@ -27,7 +27,18 @@ class FarmRevenue extends Model
         'delivery_note',
         'delivery_note_name',
         'delivered_at',
+        'delivery_token',
+        'delivery_token_expires_at',
+        'delivery_link_sent_at',
+        'delivery_link_channel',
+        'delivery_link_recipient',
+        'delivery_confirmed_at',
+        'delivery_confirmed_by',
+        'delivery_confirmation_notes',
     ];
+
+    // Whoever has the token can confirm the delivery as the customer.
+    protected $hidden = ['delivery_token'];
 
     // Refunds are derived from recalls so they always follow the sale's price.
     // Replaced quantities were still paid for, so they are not refunded.
@@ -58,6 +69,51 @@ class FarmRevenue extends Model
         $row = $this->fetchOne($statement->get_result());
 
         return $row ? $this->withRefund($row) : null;
+    }
+
+    /**
+     * One sale with its customer and crop, including the hidden token.
+     * `$column` must be `id` or `delivery_token`.
+     */
+    public function findDelivery($column, $value, $lock = false)
+    {
+        if (!in_array($column, ['id', 'delivery_token'], true)) {
+            throw new InvalidArgumentException('Unsupported delivery lookup.');
+        }
+        if ($lock) {
+            $statement = $this->db->prepare(
+                "SELECT `id` FROM `farm_revenues` WHERE `$column` = ? FOR UPDATE"
+            );
+            $statement->bind_param('s', $value);
+            $statement->execute();
+            $statement->get_result();
+        }
+        $statement = $this->db->prepare(
+            "SELECT `s`.*, `p`.`crop_name`, `p`.`crop_variety`,
+                    COALESCE(NULLIF(`h`.`harvest_unit`, ''), `h`.`yield_unit`) AS `unit`,
+                    `fc`.`full_name`, `fc`.`email` AS `farm_email`, `fc`.`phone` AS `farm_phone`,
+                    `c`.`first_name`, `c`.`last_name`,
+                    `c`.`email` AS `registered_email`, `c`.`phone` AS `registered_phone`
+             FROM `farm_revenues` `s`
+             LEFT JOIN `havests` `h` ON `h`.`id` = `s`.`harvest_id`
+             LEFT JOIN `crop_plans` `p` ON `p`.`id` = `h`.`crop_plan_id`
+             LEFT JOIN `farm_customers` `fc` ON `fc`.`id` = `s`.`farm_customer_id`
+             LEFT JOIN `customers` `c` ON `c`.`id` = `s`.`customer_id`
+             WHERE `s`.`$column` = ?"
+        );
+        $statement->bind_param('s', $value);
+        $statement->execute();
+        $row = $statement->get_result()->fetch_assoc();
+        if (!$row) {
+            return null;
+        }
+
+        $registeredName = trim(($row['first_name'] ?? '') . ' ' . ($row['last_name'] ?? ''));
+        $row['customer_name'] = $row['full_name'] ?: ($registeredName ?: null);
+        $row['customer_email'] = $row['farm_email'] ?: $row['registered_email'];
+        $row['customer_phone'] = $row['farm_phone'] ?: $row['registered_phone'];
+
+        return $row;
     }
 
     private function withRefund($row)

@@ -111,6 +111,10 @@ $router->addRoute('GET', '/api/farm-revenues', 'FarmRevenueController@index', 'a
 $router->addRoute('GET', '/api/farm-revenues/{id}', 'FarmRevenueController@show', 'auth');
 $router->addRoute('POST', '/api/farm-revenues', 'FarmRevenueController@store', 'auth');
 $router->addRoute('POST', '/api/farm-revenues/{id}/delivery-note', 'FarmRevenueController@attachDeliveryNote', 'auth');
+$router->addRoute('POST', '/api/farm-revenues/{id}/delivery-link', 'DeliveryConfirmationController@send', 'auth');
+// Public: the customer opens these with the private token from their link.
+$router->addRoute('GET', '/api/delivery-confirmations/{token}', 'DeliveryConfirmationController@show');
+$router->addRoute('POST', '/api/delivery-confirmations/{token}', 'DeliveryConfirmationController@confirm');
 $router->addRoute('PUT', '/api/farm-revenues/{id}', 'FarmRevenueController@update', 'auth');
 $router->addRoute('DELETE', '/api/farm-revenues/{id}', 'FarmRevenueController@delete', 'auth');
 

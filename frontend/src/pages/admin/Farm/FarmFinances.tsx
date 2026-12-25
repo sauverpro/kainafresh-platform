@@ -145,6 +145,7 @@ interface CustomerRecord {
   first_name: string;
   last_name: string;
   email?: string | null;
+  phone?: string | null;
 }
 
 interface FarmCustomerRecord {
@@ -2855,6 +2856,8 @@ export default function FarmFinances() {
               ]
                 .filter(Boolean)
                 .join(" · "),
+              email: (deliveryFarmCustomer || deliveryCustomer)?.email || "",
+              phone: (deliveryFarmCustomer || deliveryCustomer)?.phone || "",
             },
           ]}
           onSaleUpdated={(updated) =>

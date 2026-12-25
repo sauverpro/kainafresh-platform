@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import Modal from "../../../components/ui/Modal";
 import { apiPostFormData } from "../../../api/client";
+import DeliveryLinkSender from "./DeliveryLinkSender";
 import { DeliveryStatusBadge } from "./SaleDetailFields";
 import { uploadUrl } from "./saleDetails";
 import type { DeliveryRecord } from "./saleDetails";
@@ -21,6 +22,8 @@ export interface HarvestSaleView {
   sale: HarvestSaleRecord;
   customerName: string;
   buyerCategory: string;
+  email: string;
+  phone: string;
 }
 
 interface Props {
@@ -78,7 +81,7 @@ export default function HarvestDeliveriesModal({
         </p>
       ) : (
         <ul className="space-y-3">
-          {sales.map(({ sale, customerName, buyerCategory }) => {
+          {sales.map(({ sale, customerName, buyerCategory, email, phone }) => {
             const isUploading = String(uploadingId) === String(sale.id);
             return (
               <li
@@ -114,6 +117,29 @@ export default function HarvestDeliveriesModal({
                         </div>
                       ))}
                     </dl>
+                    {sale.delivery_confirmed_by && (
+                      <div className="mt-3 rounded-lg bg-emerald-50 p-3 text-gray-800">
+                        <p>
+                          Confirmed by{" "}
+                          <strong>{sale.delivery_confirmed_by}</strong> on{" "}
+                          {sale.delivery_confirmed_at?.slice(0, 16)}
+                        </p>
+                        {sale.delivery_confirmation_notes && (
+                          <p className="mt-1 whitespace-pre-wrap break-words font-semibold text-amber-800">
+                            Customer comment: {sale.delivery_confirmation_notes}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    {!sale.delivery_note &&
+                      (sale.farm_customer_id || sale.customer_id) && (
+                        <DeliveryLinkSender
+                          sale={sale}
+                          email={email}
+                          phone={phone}
+                          onSaleUpdated={onSaleUpdated}
+                        />
+                      )}
                     <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-3">
                       {sale.delivery_note && (
                         <a
@@ -144,7 +170,7 @@ export default function HarvestDeliveriesModal({
                           ? "Uploading…"
                           : sale.delivery_note
                             ? "Replace delivery note"
-                            : "Attach delivery note"}
+                            : "Attach delivery note yourself"}
                         <input
                           type="file"
                           aria-label={`Delivery note for ${customerName}`}

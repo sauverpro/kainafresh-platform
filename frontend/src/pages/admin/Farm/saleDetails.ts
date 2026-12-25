@@ -19,6 +19,12 @@ export type DeliveryRecord = {
   delivery_note?: string | null;
   delivery_note_name?: string | null;
   delivered_at?: string | null;
+  delivery_link_sent_at?: string | null;
+  delivery_link_channel?: string | null;
+  delivery_link_recipient?: string | null;
+  delivery_confirmed_at?: string | null;
+  delivery_confirmed_by?: string | null;
+  delivery_confirmation_notes?: string | null;
 };
 
 export const buyerMarkets = ["Local", "Export"];

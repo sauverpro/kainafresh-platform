@@ -144,8 +144,9 @@ export function DeliveryFields({
         />
       </label>
       <p className="text-xs text-gray-500 sm:col-span-2">
-        The sale stays pending until its delivery note is attached from Harvest
-        History or the sale&apos;s delivery status in Farm Finances.
+        The sale stays pending until the customer confirms it from their link, or
+        you attach the delivery note. Do either from Harvest History or the
+        sale&apos;s delivery status in Farm Finances.
       </p>
     </fieldset>
   );
