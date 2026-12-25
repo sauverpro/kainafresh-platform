@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { apiGet } from "../../../api/client";
 import { usePageTitle } from "../../../hooks/usePageTitle";
+import type { InputBatchRecord } from "./inputBatches";
 
 interface ApiResponse<T> {
   success: boolean;
@@ -38,6 +39,7 @@ interface InputUsageRecord {
   id: number | string;
   crop_plan_id?: number | string | null;
   farm_input_id: number | string;
+  input_batch_id?: number | string | null;
   employee_id: number | string;
   farm_id: number | string;
   quantity_used: number | string;
@@ -84,6 +86,7 @@ export default function FarmInputUsageHistory() {
   const [usages, setUsages] = useState<InputUsageRecord[]>([]);
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [farmInputs, setFarmInputs] = useState<FarmInputRecord[]>([]);
+  const [inputBatches, setInputBatches] = useState<InputBatchRecord[]>([]);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [cropPlans, setCropPlans] = useState<CropPlanRecord[]>([]);
   const [selectedFarmId, setSelectedFarmId] = useState("all");
@@ -101,12 +104,14 @@ export default function FarmInputUsageHistory() {
         inputResponse,
         employeeResponse,
         planResponse,
+        batchResponse,
       ] = await Promise.all([
         apiGet<ApiResponse<InputUsageRecord[]>>("/api/farm-input-usage"),
         apiGet<ApiResponse<FarmRecord[]>>("/api/farms"),
         apiGet<ApiResponse<FarmInputRecord[]>>("/api/farm-inputs"),
         apiGet<ApiResponse<EmployeeRecord[]>>("/api/employees"),
         apiGet<ApiResponse<CropPlanRecord[]>>("/api/crop-plans"),
+        apiGet<ApiResponse<InputBatchRecord[]>>("/api/input-batches"),
       ]);
       if (
         !usageResponse.success ||
@@ -118,7 +123,9 @@ export default function FarmInputUsageHistory() {
         !employeeResponse.success ||
         !Array.isArray(employeeResponse.data) ||
         !planResponse.success ||
-        !Array.isArray(planResponse.data)
+        !Array.isArray(planResponse.data) ||
+        !batchResponse.success ||
+        !Array.isArray(batchResponse.data)
       ) {
         throw new Error("Farm input usage history could not be loaded.");
       }
@@ -128,6 +135,7 @@ export default function FarmInputUsageHistory() {
       setFarmInputs(inputResponse.data);
       setEmployees(employeeResponse.data);
       setCropPlans(planResponse.data);
+      setInputBatches(batchResponse.data);
     } catch (error) {
       const message = errorMessage(error);
       setLoadError(message);
@@ -313,6 +321,15 @@ export default function FarmInputUsageHistory() {
                     </td>
                     <td className="px-4 py-4 text-gray-800">
                       {input?.input_name || "Input unavailable"}
+                      {usage.input_batch_id && (
+                        <span className="mt-1 block text-xs text-gray-500">
+                          Batch{" "}
+                          {inputBatches.find(
+                            (batch) =>
+                              String(batch.id) === String(usage.input_batch_id),
+                          )?.batch_code || `#${usage.input_batch_id}`}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-4 text-gray-700">
                       {plan?.crop_name || "—"}

@@ -19,6 +19,7 @@ class FarmInputBatch extends Model
         'storage_location',
         'created_by',
         'notes',
+        'input_batch_id',
     ];
 
     public function farmInput($batchId)

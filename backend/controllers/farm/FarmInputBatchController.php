@@ -6,10 +6,13 @@ class FarmInputBatchController extends BaseController
     {
         $db = Database::getInstance();
         $result = $db->query(
-            'SELECT `farm_input_batches`.*, `farm_inputs`.`input_name`, `farm_inputs`.`farm_id`
+            'SELECT `farm_input_batches`.*, `farm_inputs`.`input_name`, `farm_inputs`.`farm_id`,
+                    `input_batches`.`batch_code`
              FROM `farm_input_batches`
              INNER JOIN `farm_inputs`
                ON `farm_inputs`.`id` = `farm_input_batches`.`farm_input_id`
+             LEFT JOIN `input_batches`
+               ON `input_batches`.`id` = `farm_input_batches`.`input_batch_id`
              ORDER BY `farm_input_batches`.`farm_input_id`,
                       CASE WHEN `farm_input_batches`.`expiry_date` IS NULL THEN 1 ELSE 0 END,
                       `farm_input_batches`.`expiry_date`,

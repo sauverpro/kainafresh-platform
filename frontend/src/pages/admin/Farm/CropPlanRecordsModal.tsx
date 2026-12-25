@@ -9,6 +9,8 @@ import {
   apiPostFormData,
   apiPut,
 } from "../../../api/client";
+import { batchesOfInput } from "./inputBatches";
+import type { InputBatchRecord } from "./inputBatches";
 import { BuyerCategoryFields, DeliveryFields } from "./SaleDetailFields";
 import {
   emptyBuyerCategory,
@@ -76,6 +78,7 @@ interface InputUsageRecord {
   id: number | string;
   crop_plan_id?: number | string | null;
   farm_input_id: number | string;
+  input_batch_id?: number | string | null;
   employee_id: number | string;
   farm_id: number | string;
   quantity_used: number | string;
@@ -117,6 +120,7 @@ interface HarvestSaleForm extends BuyerCategory, DeliveryDetails {
 interface InputUsageForm {
   crop_plan_id: string;
   farm_input_id: string;
+  input_batch_id: string;
   employee_id: string;
   quantity_used: string;
   usage_date: string;
@@ -236,6 +240,7 @@ function emptyUsageForm(plan: CropPlanRecord): InputUsageForm {
   return {
     crop_plan_id: String(plan.id),
     farm_input_id: "",
+    input_batch_id: "",
     employee_id: "",
     quantity_used: "",
     usage_date: todayDate(),
@@ -258,6 +263,7 @@ export default function CropPlanRecordsModal({
   const [usages, setUsages] = useState<InputUsageRecord[]>([]);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [farmInputs, setFarmInputs] = useState<FarmInputRecord[]>([]);
+  const [inputBatches, setInputBatches] = useState<InputBatchRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -277,12 +283,18 @@ export default function CropPlanRecordsModal({
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [harvestResponse, usageResponse, employeeResponse, inputResponse] =
-        await Promise.all([
+      const [
+        harvestResponse,
+        usageResponse,
+        employeeResponse,
+        inputResponse,
+        batchResponse,
+      ] = await Promise.all([
           apiGet<ApiResponse<HarvestRecord[]>>("/api/harvests"),
           apiGet<ApiResponse<InputUsageRecord[]>>("/api/farm-input-usage"),
           apiGet<ApiResponse<EmployeeRecord[]>>("/api/employees"),
           apiGet<ApiResponse<FarmInputRecord[]>>("/api/farm-inputs"),
+          apiGet<ApiResponse<InputBatchRecord[]>>("/api/input-batches"),
         ]);
       if (
         !harvestResponse.success ||
@@ -292,7 +304,9 @@ export default function CropPlanRecordsModal({
         !employeeResponse.success ||
         !Array.isArray(employeeResponse.data) ||
         !inputResponse.success ||
-        !Array.isArray(inputResponse.data)
+        !Array.isArray(inputResponse.data) ||
+        !batchResponse.success ||
+        !Array.isArray(batchResponse.data)
       ) {
         throw new Error("Harvests, input usage, employees, and inputs could not be loaded.");
       }
@@ -301,6 +315,7 @@ export default function CropPlanRecordsModal({
       setUsages(usageResponse.data);
       setEmployees(employeeResponse.data);
       setFarmInputs(inputResponse.data);
+      setInputBatches(batchResponse.data);
     } catch (error) {
       const message = errorMessage(error);
       setLoadError(message);
@@ -331,16 +346,35 @@ export default function CropPlanRecordsModal({
   const selectedInput = availableInputs.find(
     (input) => String(input.id) === usageForm.farm_input_id,
   );
+  const editedUsage = usages.find(
+    (usage) => String(usage.id) === String(editingId),
+  );
+  const editedUsageBatchId = String(editedUsage?.input_batch_id ?? "");
+  const usageBatches = batchesOfInput(
+    inputBatches,
+    selectedInput?.id,
+  ).filter(
+    (batch) =>
+      numberValue(batch.remaining_quantity) > 0 ||
+      String(batch.id) === editedUsageBatchId,
+  );
+  const selectedUsageBatch = usageBatches.find(
+    (batch) => String(batch.id) === usageForm.input_batch_id,
+  );
+  // An edited usage gives its own quantity back before the new one is taken.
+  const restoredQuantity =
+    editedUsage &&
+    String(editedUsage.farm_input_id) === usageForm.farm_input_id &&
+    (!usageForm.input_batch_id ||
+      usageForm.input_batch_id === editedUsageBatchId)
+      ? numberValue(editedUsage.quantity_used)
+      : 0;
   const usageQuantityLimit =
-    numberValue(selectedInput?.current_stock) +
-    (editingId &&
-    String(usages.find((usage) => String(usage.id) === String(editingId))?.farm_input_id) ===
-      usageForm.farm_input_id
-      ? numberValue(
-          usages.find((usage) => String(usage.id) === String(editingId))
-            ?.quantity_used,
-        )
-      : 0);
+    numberValue(
+      selectedUsageBatch
+        ? selectedUsageBatch.remaining_quantity
+        : selectedInput?.current_stock,
+    ) + restoredQuantity;
 
   const activeHarvests = harvests.filter(
     (harvest) => String(harvest.crop_plan_id) === String(plan.id),
@@ -626,6 +660,7 @@ export default function CropPlanRecordsModal({
     setUsageForm({
       crop_plan_id: String(usage.crop_plan_id || plan.id),
       farm_input_id: String(usage.farm_input_id),
+      input_batch_id: usage.input_batch_id ? String(usage.input_batch_id) : "",
       employee_id: String(usage.employee_id),
       quantity_used: String(usage.quantity_used),
       usage_date: dateValue(usage.usage_date),
@@ -666,6 +701,9 @@ export default function CropPlanRecordsModal({
     const payload = {
       crop_plan_id: Number(usageForm.crop_plan_id),
       farm_input_id: Number(usageForm.farm_input_id),
+      input_batch_id: usageForm.input_batch_id
+        ? Number(usageForm.input_batch_id)
+        : null,
       employee_id: Number(usageForm.employee_id),
       farm_id: Number(farmId),
       quantity_used: quantity,
@@ -1424,6 +1462,7 @@ export default function CropPlanRecordsModal({
                   setUsageForm((current) => ({
                     ...current,
                     farm_input_id: event.target.value,
+                    input_batch_id: "",
                   }))
                 }
                 className={inputClass}
@@ -1437,6 +1476,33 @@ export default function CropPlanRecordsModal({
                 ))}
               </select>
             </label>
+            {usageBatches.length > 0 && (
+              <label className="block text-xs font-semibold text-gray-700">
+                Batch
+                <select
+                  value={usageForm.input_batch_id}
+                  onChange={(event) =>
+                    setUsageForm((current) => ({
+                      ...current,
+                      input_batch_id: event.target.value,
+                    }))
+                  }
+                  className={inputClass}
+                >
+                  <option value="">Automatic (earliest expiry first)</option>
+                  {usageBatches.map((batch) => (
+                    <option key={batch.id} value={String(batch.id)}>
+                      {batch.batch_code} ·{" "}
+                      {numberValue(batch.remaining_quantity)}{" "}
+                      {selectedInput?.input_unit || "units"} left
+                      {batch.expiry_date
+                        ? ` · expires ${batch.expiry_date.slice(0, 10)}`
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="block text-xs font-semibold text-gray-700">
               Employee *
               <select
@@ -1717,6 +1783,16 @@ export default function CropPlanRecordsModal({
                         </td>
                         <td className="px-3 py-3">
                           {input?.input_name || "Input unavailable"}
+                          {usage.input_batch_id && (
+                            <span className="mt-1 block text-xs text-gray-500">
+                              Batch{" "}
+                              {inputBatches.find(
+                                (batch) =>
+                                  String(batch.id) ===
+                                  String(usage.input_batch_id),
+                              )?.batch_code || `#${usage.input_batch_id}`}
+                            </span>
+                          )}
                         </td>
                         <td className="px-3 py-3">
                           {usage.quantity_used} {input?.input_unit || ""}

@@ -59,6 +59,15 @@ $router->addRoute('POST', '/api/farm-inputs', 'FarmInputController@store', 'auth
 $router->addRoute('PUT', '/api/farm-inputs/{id}', 'FarmInputController@update', 'auth');
 $router->addRoute('DELETE', '/api/farm-inputs/{id}', 'FarmInputController@delete', 'auth');
 
+$router->addRoute('GET', '/api/input-batches', 'InputBatchController@index', 'auth');
+$router->addRoute('GET', '/api/compost-batches', 'CompostBatchController@index', 'auth');
+$router->addRoute('POST', '/api/compost-batches', 'CompostBatchController@store', 'auth');
+$router->addRoute('PUT', '/api/compost-batches/{id}', 'CompostBatchController@update', 'auth');
+$router->addRoute('DELETE', '/api/compost-batches/{id}', 'CompostBatchController@delete', 'auth');
+$router->addRoute('POST', '/api/compost-batches/{id}/logs', 'CompostBatchController@addLog', 'auth');
+$router->addRoute('POST', '/api/compost-batches/{id}/harvest', 'CompostBatchController@harvest', 'auth');
+$router->addRoute('DELETE', '/api/compost-logs/{id}', 'CompostBatchController@deleteLog', 'auth');
+
 $router->addRoute('GET', '/api/farm-input-usage', 'FarmInputUsageController@index', 'auth');
 $router->addRoute('GET', '/api/farm-input-usage/{id}', 'FarmInputUsageController@show', 'auth');
 $router->addRoute('POST', '/api/farm-input-usage', 'FarmInputUsageController@store', 'auth');

@@ -16,6 +16,7 @@ class FarmInputUsage extends Model
         'application_method',
         'usage_notes',
         'status',
+        'input_batch_id',
     ];
 
     public function farmInput($usageId)

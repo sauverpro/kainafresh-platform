@@ -2,6 +2,9 @@
 
 class FarmInputStockService
 {
+    private const COMPOST_TYPE = 'Organic manure/compost';
+    private const COMPOST_QUALITIES = ['Excellent', 'Good', 'Fair', 'Poor'];
+
     private $db;
 
     public function __construct()
@@ -10,6 +13,129 @@ class FarmInputStockService
     }
 
     public function receive($data, $createdBy = null)
+    {
+        $this->db->begin_transaction();
+        try {
+            $receipt = $this->receiveWithinTransaction($data, $createdBy);
+            $this->db->commit();
+            return $receipt;
+        } catch (Throwable $error) {
+            $this->db->rollback();
+            throw $error;
+        }
+    }
+
+    /**
+     * Finds the farm's compost input by name, or registers it without stock.
+     * Must run inside a transaction.
+     */
+    public function findOrCreateCompostInput($farmId, $name, $unit)
+    {
+        $name = trim((string) $name);
+        if ($name === '') {
+            throw new InvalidArgumentException('Input name is required.');
+        }
+        $this->execute('SELECT `id` FROM `farms` WHERE `id` = ? FOR UPDATE', 'i', [$farmId]);
+        $input = $this->findInputByName($farmId, $name);
+        if ($input) {
+            $type = $this->nullableString($input['input_type'] ?? null);
+            if ($type !== null && strcasecmp($type, self::COMPOST_TYPE) !== 0) {
+                throw new InvalidArgumentException("$name is registered as $type, not as compost.");
+            }
+            if ($type === null) {
+                $this->execute(
+                    'UPDATE `farm_inputs` SET `input_type` = ? WHERE `id` = ?',
+                    'si',
+                    [self::COMPOST_TYPE, (int) $input['id']]
+                );
+            }
+            return $input;
+        }
+
+        $unit = $this->nullableString($unit);
+        if ($unit === null || strlen($unit) > 20) {
+            throw new InvalidArgumentException('Enter a unit of 20 characters or fewer for the compost.');
+        }
+        return (new FarmInput())->create([
+            'farm_id' => $farmId,
+            'input_name' => $name,
+            'input_type' => self::COMPOST_TYPE,
+            'input_quantity' => 0,
+            'input_unit' => $unit,
+            'initial_stock' => 0,
+            'current_stock' => 0,
+            'minimum_stock' => 0,
+            'input_cost' => 0,
+            'input_cost_currency' => 'RWF',
+            'total_cost' => 0,
+        ]);
+    }
+
+    /**
+     * Records the harvest of a locked compost batch and receives it into stock.
+     * Must run inside a transaction.
+     */
+    public function harvestCompost($compost, $data, $createdBy = null)
+    {
+        $harvestedAt = DateTime::createFromFormat(
+            '!Y-m-d H:i',
+            str_replace('T', ' ', substr((string) ($data['harvested_at'] ?? ''), 0, 16))
+        );
+        // One day of allowance covers users ahead of the server's time zone.
+        if (!$harvestedAt || $harvestedAt > new DateTime('+1 day')) {
+            throw new InvalidArgumentException('Enter a valid harvest date and time that is not in the future.');
+        }
+        $harvestDate = $harvestedAt->format('Y-m-d');
+        $endDate = $this->dateValue($data['end_date'] ?? null) ?: $harvestDate;
+        if ($endDate < $compost['start_date'] || $endDate > $harvestDate) {
+            throw new InvalidArgumentException(
+                'Composting must finish after it started and not after the harvest.'
+            );
+        }
+        $quality = $data['harvest_quality'] ?? null;
+        if (!in_array($quality, self::COMPOST_QUALITIES, true)) {
+            throw new InvalidArgumentException('Choose the harvest quality.');
+        }
+        $quantity = $this->amount($data['harvest_quantity'] ?? null, 'Harvest quantity', false);
+
+        $logs = (new CompostBatch())->logSummary((int) $compost['id']);
+        $missing = array_keys(array_filter([
+            'a temperature reading' => !(int) $logs['temperatures'],
+            'a moisture reading' => !(int) $logs['moistures'],
+            'a turning date' => !(int) $logs['turnings'],
+        ]));
+        if ($missing) {
+            throw new InvalidArgumentException('Before harvest, log ' . implode(', ', $missing) . '.');
+        }
+        if ($logs['last_date'] > $harvestDate) {
+            throw new InvalidArgumentException("Harvest cannot be before the last log ({$logs['last_date']}).");
+        }
+
+        $batch = (new InputBatch())->find((int) $compost['input_batch_id']);
+        $input = $this->findInputForUpdate((int) $batch['farm_input_id']);
+        $notes = $this->nullableString($data['harvest_notes'] ?? null);
+        $this->receiveWithinTransaction([
+            'farm_id' => $input['farm_id'],
+            'input_name' => $input['input_name'],
+            'input_quantity' => $quantity,
+            'input_cost' => ($data['unit_cost'] ?? '') === '' ? 0 : $data['unit_cost'],
+            'input_cost_currency' => $input['input_cost_currency'],
+            'purchase_date' => $harvestDate,
+            'storage_location' => $data['storage_location'] ?? null,
+            'input_batch_id' => $batch['id'],
+            'notes' => 'Compost harvest' . ($notes === null ? '' : ": $notes"),
+        ], $createdBy, true);
+
+        (new CompostBatch())->update((int) $compost['id'], [
+            'end_date' => $endDate,
+            'harvested_at' => $harvestedAt->format('Y-m-d H:i:s'),
+            'harvest_quantity' => $quantity,
+            'harvest_quality' => $quality,
+            'harvest_notes' => $notes,
+        ]);
+    }
+
+    private function receiveWithinTransaction($data, $createdBy, $isCompostHarvest = false)
     {
         $farmId = $this->positiveInteger($data['farm_id'] ?? null, 'Farm');
         $name = trim((string) ($data['input_name'] ?? ''));
@@ -35,137 +161,217 @@ class FarmInputStockService
         $notes = $this->nullableString($data['notes'] ?? null);
         $userId = $this->nullableInteger($createdBy);
 
-        $this->db->begin_transaction();
-        try {
-            $farmStatement = $this->execute(
-                'SELECT `id` FROM `farms` WHERE `id` = ? FOR UPDATE',
-                'i',
-                [$farmId]
-            );
-            if (!$farmStatement->get_result()->fetch_assoc()) {
-                throw new InvalidArgumentException('Farm not found.');
-            }
-
-            $findStatement = $this->execute(
-                'SELECT * FROM `farm_inputs`
-                 WHERE `farm_id` = ? AND LOWER(TRIM(`input_name`)) = LOWER(?)
-                 ORDER BY `id` ASC LIMIT 1 FOR UPDATE',
-                'is',
-                [$farmId, $name]
-            );
-            $existing = $findStatement->get_result()->fetch_assoc();
-            $before = $existing
-                ? (float) ($existing['current_stock'] ?? 0)
-                : 0.0;
-            $after = round($before + $quantity, 2);
-            $receiptCost = round($quantity * $unitCost, 2);
-
-            if ($existing) {
-                $inputId = (int) $existing['id'];
-                $minimumStock = array_key_exists('minimum_stock', $data)
-                    ? $minimumStock
-                    : (float) ($existing['minimum_stock'] ?? 0);
-                $inputQuantity = (float) ($existing['input_quantity'] ?? 0) + $quantity;
-                $totalCost = (float) ($existing['total_cost'] ?? 0) + $receiptCost;
-
-                $this->execute(
-                    'UPDATE `farm_inputs`
-                     SET `input_type` = COALESCE(?, `input_type`),
-                         `input_quantity` = ?, `input_unit` = COALESCE(?, `input_unit`),
-                         `supplier_name` = COALESCE(?, `supplier_name`),
-                         `supplier_contact` = COALESCE(?, `supplier_contact`),
-                         `purchase_date` = ?, `expiry_date` = COALESCE(?, `expiry_date`),
-                         `current_stock` = ?, `minimum_stock` = ?, `input_cost` = ?,
-                         `input_cost_currency` = ?, `total_cost` = ?,
-                         `storage_location` = COALESCE(?, `storage_location`),
-                         `updated_at` = CURRENT_TIMESTAMP
-                     WHERE `id` = ?',
-                    'sdsssssdddsdsi',
-                    [
-                        $inputType,
-                        $inputQuantity,
-                        $unit,
-                        $supplierName,
-                        $supplierContact,
-                        $purchaseDate,
-                        $expiryDate,
-                        $after,
-                        $minimumStock,
-                        $unitCost,
-                        $currency,
-                        $totalCost,
-                        $storageLocation,
-                        $inputId,
-                    ]
-                );
-            } else {
-                $statement = $this->execute(
-                    'INSERT INTO `farm_inputs`
-                        (`farm_id`, `input_name`, `input_type`, `input_quantity`, `input_unit`,
-                         `supplier_name`, `supplier_contact`, `purchase_date`, `expiry_date`,
-                         `initial_stock`, `current_stock`, `minimum_stock`, `input_cost`,
-                         `input_cost_currency`, `total_cost`, `storage_location`)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)',
-                    'issdsssssdddsds',
-                    [
-                        $farmId,
-                        $name,
-                        $inputType,
-                        $quantity,
-                        $unit,
-                        $supplierName,
-                        $supplierContact,
-                        $purchaseDate,
-                        $expiryDate,
-                        $after,
-                        $minimumStock,
-                        $unitCost,
-                        $currency,
-                        $receiptCost,
-                        $storageLocation,
-                    ]
-                );
-                $inputId = (int) $statement->insert_id;
-            }
-
-            $batchId = $this->insertBatch(
-                $inputId,
-                $quantity,
-                $quantity,
-                $unitCost,
-                $currency,
-                $supplierName,
-                $supplierContact,
-                $purchaseDate,
-                $expiryDate,
-                $storageLocation,
-                $userId,
-                $notes
-            );
-            $this->insertMovement(
-                $inputId,
-                $batchId,
-                null,
-                'stock_in',
-                $quantity,
-                $before,
-                $after,
-                $unitCost,
-                $receiptCost,
-                $currency,
-                null,
-                $userId,
-                $notes
-            );
-
-            $input = $this->findInput($inputId);
-            $batch = $this->findBatch($batchId);
-            $this->db->commit();
-            return ['input' => $input, 'batch' => $batch];
-        } catch (Throwable $error) {
-            $this->db->rollback();
-            throw $error;
+        $farmStatement = $this->execute(
+            'SELECT `id` FROM `farms` WHERE `id` = ? FOR UPDATE',
+            'i',
+            [$farmId]
+        );
+        if (!$farmStatement->get_result()->fetch_assoc()) {
+            throw new InvalidArgumentException('Farm not found.');
         }
+
+        $existing = $this->findInputByName($farmId, $name);
+        $before = $existing
+            ? (float) ($existing['current_stock'] ?? 0)
+            : 0.0;
+        $after = round($before + $quantity, 2);
+        $receiptCost = round($quantity * $unitCost, 2);
+
+        if ($existing) {
+            $inputId = (int) $existing['id'];
+            $minimumStock = array_key_exists('minimum_stock', $data)
+                ? $minimumStock
+                : (float) ($existing['minimum_stock'] ?? 0);
+            $inputQuantity = (float) ($existing['input_quantity'] ?? 0) + $quantity;
+            $totalCost = (float) ($existing['total_cost'] ?? 0) + $receiptCost;
+
+            $this->execute(
+                'UPDATE `farm_inputs`
+                 SET `input_type` = COALESCE(?, `input_type`),
+                     `input_quantity` = ?, `input_unit` = COALESCE(?, `input_unit`),
+                     `supplier_name` = COALESCE(?, `supplier_name`),
+                     `supplier_contact` = COALESCE(?, `supplier_contact`),
+                     `purchase_date` = ?, `expiry_date` = COALESCE(?, `expiry_date`),
+                     `current_stock` = ?, `minimum_stock` = ?, `input_cost` = ?,
+                     `input_cost_currency` = ?, `total_cost` = ?,
+                     `storage_location` = COALESCE(?, `storage_location`),
+                     `updated_at` = CURRENT_TIMESTAMP
+                 WHERE `id` = ?',
+                'sdsssssdddsdsi',
+                [
+                    $inputType,
+                    $inputQuantity,
+                    $unit,
+                    $supplierName,
+                    $supplierContact,
+                    $purchaseDate,
+                    $expiryDate,
+                    $after,
+                    $minimumStock,
+                    $unitCost,
+                    $currency,
+                    $totalCost,
+                    $storageLocation,
+                    $inputId,
+                ]
+            );
+        } else {
+            $statement = $this->execute(
+                'INSERT INTO `farm_inputs`
+                    (`farm_id`, `input_name`, `input_type`, `input_quantity`, `input_unit`,
+                     `supplier_name`, `supplier_contact`, `purchase_date`, `expiry_date`,
+                     `initial_stock`, `current_stock`, `minimum_stock`, `input_cost`,
+                     `input_cost_currency`, `total_cost`, `storage_location`)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)',
+                'issdsssssdddsds',
+                [
+                    $farmId,
+                    $name,
+                    $inputType,
+                    $quantity,
+                    $unit,
+                    $supplierName,
+                    $supplierContact,
+                    $purchaseDate,
+                    $expiryDate,
+                    $after,
+                    $minimumStock,
+                    $unitCost,
+                    $currency,
+                    $receiptCost,
+                    $storageLocation,
+                ]
+            );
+            $inputId = (int) $statement->insert_id;
+        }
+
+        $inputBatch = $this->resolveInputBatch($inputId, $data, $expiryDate, $userId);
+        if (
+            $inputBatch === null &&
+            strcasecmp((string) ($inputType ?? $existing['input_type'] ?? ''), self::COMPOST_TYPE) === 0
+        ) {
+            throw new InvalidArgumentException('Enter the batch ID for organic manure or compost.');
+        }
+        if ($inputBatch !== null) {
+            if (!$isCompostHarvest && $this->isFarmCompost((int) $inputBatch['id'])) {
+                throw new InvalidArgumentException(
+                    "Batch {$inputBatch['batch_code']} is composted on the farm. "
+                    . 'Add it to stock by harvesting it under Compost batches.'
+                );
+            }
+            $expiryDate = $inputBatch['expiry_date'];
+        }
+
+        $batchId = $this->insertBatch(
+            $inputId,
+            $quantity,
+            $quantity,
+            $unitCost,
+            $currency,
+            $supplierName,
+            $supplierContact,
+            $purchaseDate,
+            $expiryDate,
+            $storageLocation,
+            $userId,
+            $notes,
+            $inputBatch === null ? null : (int) $inputBatch['id']
+        );
+        $this->insertMovement(
+            $inputId,
+            $batchId,
+            null,
+            'stock_in',
+            $quantity,
+            $before,
+            $after,
+            $unitCost,
+            $receiptCost,
+            $currency,
+            null,
+            $userId,
+            $notes
+        );
+
+        $input = $this->findInput($inputId);
+        $batch = $this->findBatch($batchId);
+        return ['input' => $input, 'batch' => $batch];
+    }
+
+    private function findInputByName($farmId, $name)
+    {
+        return $this->execute(
+            'SELECT * FROM `farm_inputs`
+             WHERE `farm_id` = ? AND LOWER(TRIM(`input_name`)) = LOWER(?)
+             ORDER BY `id` ASC LIMIT 1 FOR UPDATE',
+            'is',
+            [$farmId, $name]
+        )->get_result()->fetch_assoc();
+    }
+
+    /**
+     * Finds the batch a receipt belongs to, or registers a new batch ID. The
+     * input row is locked by the caller, so a batch ID is never created twice.
+     */
+    private function resolveInputBatch($inputId, $data, $expiryDate, $userId)
+    {
+        $batches = new InputBatch();
+        $batchId = $this->nullableInteger($data['input_batch_id'] ?? null);
+        $code = $this->nullableString($data['batch_code'] ?? null);
+        if ($batchId !== null) {
+            $batch = $this->requireInputBatch($batchId, $inputId);
+        } elseif ($code !== null) {
+            if (mb_strlen($code) > 100) {
+                throw new InvalidArgumentException('Batch ID must be 100 characters or fewer.');
+            }
+            $batch = $batches->findByCode($inputId, $code);
+            if (!$batch) {
+                return $batches->create([
+                    'farm_input_id' => $inputId,
+                    'batch_code' => $code,
+                    'expiry_date' => $expiryDate,
+                    'created_by' => $userId,
+                ]);
+            }
+        } else {
+            return null;
+        }
+
+        // A batch has one expiry date, whichever purchase it came with.
+        if ($expiryDate !== null && $batch['expiry_date'] === null) {
+            $this->execute(
+                'UPDATE `farm_input_batches` SET `expiry_date` = ? WHERE `input_batch_id` = ?',
+                'si',
+                [$expiryDate, (int) $batch['id']]
+            );
+            return $batches->update((int) $batch['id'], ['expiry_date' => $expiryDate]);
+        }
+        if ($expiryDate !== null && $expiryDate !== $batch['expiry_date']) {
+            throw new InvalidArgumentException(
+                "Batch {$batch['batch_code']} already has the expiry date {$batch['expiry_date']}."
+            );
+        }
+
+        return $batch;
+    }
+
+    private function requireInputBatch($batchId, $inputId)
+    {
+        $batch = (new InputBatch())->find((int) $batchId);
+        if (!$batch || (int) $batch['farm_input_id'] !== (int) $inputId) {
+            throw new InvalidArgumentException('The selected batch does not belong to this input.');
+        }
+
+        return $batch;
+    }
+
+    private function isFarmCompost($inputBatchId)
+    {
+        return (bool) $this->execute(
+            'SELECT `id` FROM `compost_batches` WHERE `input_batch_id` = ?',
+            'i',
+            [$inputBatchId]
+        )->get_result()->fetch_assoc();
     }
 
     public function adjust(
@@ -389,19 +595,25 @@ class FarmInputStockService
             throw new InvalidArgumentException('Farm input does not belong to the selected farm.');
         }
 
+        // Without a chosen batch, stock is taken from the earliest expiry first.
+        $inputBatchId = $this->nullableInteger($data['input_batch_id'] ?? null);
+        if ($inputBatchId !== null) {
+            $this->requireInputBatch($inputBatchId, $inputId);
+        }
+
         $before = (float) ($input['current_stock'] ?? 0);
         if ($quantity > $before) {
             throw new InvalidArgumentException('Quantity used exceeds available stock.');
         }
-        $allocations = $this->removeFromBatches($inputId, $quantity);
+        $allocations = $this->removeFromBatches($inputId, $quantity, null, false, $inputBatchId);
 
         $usageStatement = $this->execute(
             'INSERT INTO `farm_input_usage`
                 (`crop_plan_id`, `farm_input_id`, `employee_id`, `farm_id`,
                  `quantity_used`, `usage_date`,
-                 `application_method`, `usage_notes`, `status`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            'iiiidssss',
+                 `application_method`, `usage_notes`, `status`, `input_batch_id`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'iiiidssssi',
             [
                 $cropPlanId,
                 $inputId,
@@ -412,6 +624,7 @@ class FarmInputStockService
                 $applicationMethod,
                 $usageNotes,
                 $status,
+                $inputBatchId,
             ]
         );
         $usageId = (int) $usageStatement->insert_id;
@@ -531,9 +744,20 @@ class FarmInputStockService
                 );
             }
 
+            $oldInputBatchId = $this->nullableInteger($usage['input_batch_id'] ?? null);
+            if (array_key_exists('input_batch_id', $data)) {
+                $inputBatchId = $this->nullableInteger($data['input_batch_id']);
+            } else {
+                $inputBatchId = $oldInputId === $inputId ? $oldInputBatchId : null;
+            }
+            if ($inputBatchId !== null) {
+                $this->requireInputBatch($inputBatchId, $inputId);
+            }
+
             $oldQuantity = (float) $usage['quantity_used'];
             $requiresReallocation =
                 $oldInputId !== $inputId ||
+                $oldInputBatchId !== $inputBatchId ||
                 abs($oldQuantity - $quantity) > 0.00001;
             $balances = [];
             foreach ($lockedInputs as $lockedInputId => $lockedInput) {
@@ -643,7 +867,7 @@ class FarmInputStockService
                         'Quantity used exceeds available stock.'
                     );
                 }
-                $allocations = $this->removeFromBatches($inputId, $quantity);
+                $allocations = $this->removeFromBatches($inputId, $quantity, null, false, $inputBatchId);
                 foreach ($allocations as $allocation) {
                     $before = $balances[$inputId];
                     $after = round($before - $allocation['quantity'], 2);
@@ -683,9 +907,10 @@ class FarmInputStockService
                 'UPDATE `farm_input_usage`
                  SET `crop_plan_id` = ?, `farm_input_id` = ?, `employee_id` = ?,
                      `farm_id` = ?, `quantity_used` = ?, `usage_date` = ?,
-                     `application_method` = ?, `usage_notes` = ?, `status` = ?
+                     `application_method` = ?, `usage_notes` = ?, `status` = ?,
+                     `input_batch_id` = ?
                  WHERE `id` = ?',
-                'iiiidssssi',
+                'iiiidssssii',
                 [
                     $cropPlanId,
                     $inputId,
@@ -696,6 +921,7 @@ class FarmInputStockService
                     $applicationMethod,
                     $usageNotes,
                     $status,
+                    $inputBatchId,
                     $usageId,
                 ]
             );
@@ -713,7 +939,7 @@ class FarmInputStockService
         }
     }
 
-    private function removeFromBatches($inputId, $quantity, $batchId = null, $expiredOnly = false)
+    private function removeFromBatches($inputId, $quantity, $batchId = null, $expiredOnly = false, $inputBatchId = null)
     {
         $sql = 'SELECT `id`, `remaining_quantity`, `unit_cost`, `input_cost_currency`
                 FROM `farm_input_batches`
@@ -724,6 +950,11 @@ class FarmInputStockService
             $sql .= ' AND `id` = ?';
             $types .= 'i';
             $values[] = $batchId;
+        }
+        if ($inputBatchId !== null) {
+            $sql .= ' AND `input_batch_id` = ?';
+            $types .= 'i';
+            $values[] = $inputBatchId;
         }
         if ($expiredOnly) {
             $sql .= ' AND `expiry_date` IS NOT NULL AND `expiry_date` < CURDATE()';
@@ -762,7 +993,7 @@ class FarmInputStockService
         }
 
         if ($remaining > 0.00001) {
-            if ($batchId !== null) {
+            if ($batchId !== null || $inputBatchId !== null) {
                 throw new InvalidArgumentException(
                     'The selected batch does not have enough available stock.'
                 );
@@ -790,15 +1021,16 @@ class FarmInputStockService
         $expiryDate,
         $storageLocation,
         $createdBy,
-        $notes
+        $notes,
+        $inputBatchId = null
     ) {
         $statement = $this->execute(
             'INSERT INTO `farm_input_batches`
                 (`farm_input_id`, `received_quantity`, `remaining_quantity`, `unit_cost`,
                  `input_cost_currency`, `supplier_name`, `supplier_contact`, `purchase_date`,
-                 `expiry_date`, `storage_location`, `created_by`, `notes`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            'idddssssssis',
+                 `expiry_date`, `storage_location`, `created_by`, `notes`, `input_batch_id`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'idddssssssisi',
             [
                 $inputId,
                 $receivedQuantity,
@@ -812,6 +1044,7 @@ class FarmInputStockService
                 $storageLocation,
                 $createdBy,
                 $notes,
+                $inputBatchId,
             ]
         );
 

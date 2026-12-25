@@ -78,7 +78,7 @@ class FarmInputUsageController extends BaseController
         $payload = array_intersect_key($data, array_flip([
             'crop_plan_id', 'farm_input_id', 'employee_id', 'farm_id',
             'quantity_used', 'usage_date', 'application_method',
-            'usage_notes', 'status'
+            'usage_notes', 'status', 'input_batch_id'
         ]));
         try {
             $usage = $this->stockService->recordUsage(
@@ -130,7 +130,7 @@ class FarmInputUsageController extends BaseController
         $payload = array_intersect_key($data, array_flip([
             'crop_plan_id', 'farm_input_id', 'employee_id', 'farm_id',
             'quantity_used', 'usage_date', 'application_method',
-            'usage_notes', 'status'
+            'usage_notes', 'status', 'input_batch_id'
         ]));
         $references = [
             'farm_input_id' => [$this->farmInputModel, 'Farm input'],
