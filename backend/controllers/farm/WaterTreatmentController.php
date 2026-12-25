@@ -3,14 +3,6 @@
 /** Treatments applied to a water source, such as chlorination or filtration. */
 class WaterTreatmentController extends BaseController
 {
-    private const TEXT_LIMITS = [
-        'treatment_method' => 100,
-        'product_used' => 150,
-        'dosage' => 100,
-        'treated_by' => 150,
-        'notes' => 2000,
-    ];
-
     private $treatmentModel;
     private $waterResourceModel;
 
@@ -62,40 +54,11 @@ class WaterTreatmentController extends BaseController
 
     private function validated()
     {
-        $data = $this->getRequestData();
-        $clean = [];
-        foreach (self::TEXT_LIMITS as $field => $limit) {
-            $value = is_string($data[$field] ?? null) ? trim($data[$field]) : '';
-            if (mb_strlen($value) > $limit) {
-                $this->reject(ucfirst(str_replace('_', ' ', $field)) . " cannot exceed $limit characters.");
-            }
-            $clean[$field] = $value === '' ? null : $value;
+        try {
+            return WaterTreatmentDetails::validate($this->getRequestData());
+        } catch (InvalidArgumentException $e) {
+            $this->reject($e->getMessage());
         }
-        if ($clean['treatment_method'] === null) {
-            $this->reject('Choose the treatment method.');
-        }
-
-        $clean['treatment_date'] = $this->date($data['treatment_date'] ?? null);
-        // One day of allowance covers users ahead of the server's time zone.
-        if ($clean['treatment_date'] === null || $clean['treatment_date'] > date('Y-m-d', strtotime('+1 day'))) {
-            $this->reject('Enter a valid treatment date that is not in the future.');
-        }
-        $clean['next_treatment_date'] = null;
-        if (!empty($data['next_treatment_date'])) {
-            $clean['next_treatment_date'] = $this->date($data['next_treatment_date']);
-            if ($clean['next_treatment_date'] === null || $clean['next_treatment_date'] <= $clean['treatment_date']) {
-                $this->reject('The next treatment must be after this treatment.');
-            }
-        }
-
-        return $clean;
-    }
-
-    private function date($value)
-    {
-        $date = is_string($value) ? DateTime::createFromFormat('!Y-m-d', $value) : false;
-
-        return $date && $date->format('Y-m-d') === $value ? $value : null;
     }
 
     private function findOrReject($id)

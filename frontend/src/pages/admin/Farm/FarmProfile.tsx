@@ -16,6 +16,8 @@ import { toast } from "sonner";
 import Modal from "../../../components/ui/Modal";
 import { apiDelete, apiGet, apiPost, apiPut } from "../../../api/client";
 import { usePageTitle } from "../../../hooks/usePageTitle";
+import WaterTreatmentFields from "./WaterTreatmentFields";
+import { emptyWaterTreatment, type WaterTreatmentForm } from "./waterTreatment";
 import WaterTreatmentsModal, {
   type WaterTreatmentRecord,
 } from "./WaterTreatmentsModal";
@@ -133,6 +135,7 @@ export default function FarmProfile() {
   const [cropZones, setCropZones] = useState<CropZoneRecord[]>([]);
   const [waterResources, setWaterResources] = useState<WaterResourceRecord[]>([]);
   const [waterTreatments, setWaterTreatments] = useState<WaterTreatmentRecord[]>([]);
+  const [newTreatment, setNewTreatment] = useState<WaterTreatmentForm | null>(null);
   const [treatmentSource, setTreatmentSource] = useState<WaterResourceRecord | null>(null);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -302,6 +305,7 @@ export default function FarmProfile() {
     setIsModalOpen(false);
     setEditingId(null);
     setForm(createEmptyForm());
+    setNewTreatment(null);
   };
 
   const saveFarm = async () => {
@@ -463,7 +467,7 @@ export default function FarmProfile() {
       const response = editingId === null
         ? await apiPost<ApiResponse<WaterResourceRecord>>(
             "/api/water-resources",
-            payload,
+            { ...payload, treatment: newTreatment },
           )
         : await apiPut<ApiResponse<WaterResourceRecord>>(
             `/api/water-resources/${editingId}`,
@@ -479,6 +483,7 @@ export default function FarmProfile() {
       if (editingId === null) {
         setWaterResources((current) => [...current, response.data!]);
         toast.success("Water source created successfully.");
+        if (newTreatment) void loadWaterTreatments();
       } else {
         setWaterResources((current) =>
           current.map((resource) =>
@@ -1262,6 +1267,34 @@ export default function FarmProfile() {
                   <option value="inactive">Inactive</option>
                 </select>
               </div>
+              {editingId === null && (
+                <fieldset className="rounded-xl border border-gray-200 p-4 sm:col-span-2">
+                  <legend className="px-1 text-xs font-bold text-gray-900">
+                    Water treatment (optional)
+                  </legend>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={newTreatment !== null}
+                      onChange={(event) =>
+                        setNewTreatment(event.target.checked ? emptyWaterTreatment() : null)
+                      }
+                      className="size-4 accent-[#076935]"
+                    />
+                    This water has been treated
+                  </label>
+                  {newTreatment && (
+                    <div className="mt-4">
+                      <WaterTreatmentFields
+                        value={newTreatment}
+                        onChange={(changes) =>
+                          setNewTreatment((current) => current && { ...current, ...changes })
+                        }
+                      />
+                    </div>
+                  )}
+                </fieldset>
+              )}
             </div>
           )}
 

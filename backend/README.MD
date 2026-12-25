@@ -1236,7 +1236,7 @@ Each resource below has authenticated `GET {base}`, `GET {base}/{id}`, `POST {ba
 | Farms | `/api/farms` |
 | Crop zones | `/api/crop-zones` |
 | Water resources | `/api/water-resources` |
-| Water treatments (no `GET {base}/{id}`) | `/api/water-treatments` |
+| Water treatments (no `GET {base}/{id}`; the first one can be sent as `treatment` when creating a water resource) | `/api/water-treatments` |
 | Crop plans | `/api/crop-plans` |
 | Harvest records | `/api/harvests` |
 | Harvest feedback and recalls | `/api/harvest-feedback` |

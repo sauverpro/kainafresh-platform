@@ -4,7 +4,8 @@ import { LoaderCircle, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "../../../components/ui/Modal";
 import { apiDelete, apiPost, apiPut } from "../../../api/client";
-import { inputClass } from "./saleDetails";
+import WaterTreatmentFields from "./WaterTreatmentFields";
+import { emptyWaterTreatment } from "./waterTreatment";
 
 export interface WaterTreatmentRecord {
   id: number | string;
@@ -26,33 +27,6 @@ interface Props {
   onChanged: () => Promise<void>;
 }
 
-const methods = [
-  "Chlorination",
-  "Filtration",
-  "Sedimentation",
-  "UV treatment",
-  "pH adjustment",
-  "Boiling",
-  "Other",
-];
-const labelClass = "block text-xs font-semibold text-gray-700";
-
-function localDate(): string {
-  const now = new Date();
-  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-  return now.toISOString().slice(0, 10);
-}
-
-const emptyForm = () => ({
-  treatment_date: localDate(),
-  treatment_method: "",
-  product_used: "",
-  dosage: "",
-  treated_by: "",
-  next_treatment_date: "",
-  notes: "",
-});
-
 /** Records the treatments applied to one water source. */
 export default function WaterTreatmentsModal({
   source,
@@ -60,16 +34,13 @@ export default function WaterTreatmentsModal({
   onClose,
   onChanged,
 }: Props) {
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(emptyWaterTreatment);
   const [editingId, setEditingId] = useState<number | string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const update = (field: keyof ReturnType<typeof emptyForm>, value: string) =>
-    setForm((current) => ({ ...current, [field]: value }));
-
   const reset = () => {
     setEditingId(null);
-    setForm(emptyForm());
+    setForm(emptyWaterTreatment());
   };
 
   const edit = (item: WaterTreatmentRecord) => {
@@ -124,24 +95,6 @@ export default function WaterTreatmentsModal({
     }
   };
 
-  const textField = (
-    field: "product_used" | "dosage" | "treated_by",
-    label: string,
-    maxLength: number,
-    placeholder?: string,
-  ) => (
-    <label className={labelClass}>
-      {label}
-      <input
-        maxLength={maxLength}
-        placeholder={placeholder}
-        value={form[field]}
-        onChange={(event) => update(field, event.target.value)}
-        className={inputClass}
-      />
-    </label>
-  );
-
   return (
     <Modal
       open
@@ -150,55 +103,10 @@ export default function WaterTreatmentsModal({
       title={`Water treatment: ${source.source_name}`}
     >
       <form onSubmit={save} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className={labelClass}>
-            Treatment date *
-            <input
-              type="date"
-              required
-              max={localDate()}
-              value={form.treatment_date}
-              onChange={(event) => update("treatment_date", event.target.value)}
-              className={inputClass}
-            />
-          </label>
-          <label className={labelClass}>
-            Treatment method *
-            <select
-              required
-              value={form.treatment_method}
-              onChange={(event) => update("treatment_method", event.target.value)}
-              className={inputClass}
-            >
-              <option value="">Select method</option>
-              {methods.map((method) => (
-                <option key={method}>{method}</option>
-              ))}
-            </select>
-          </label>
-          {textField("product_used", "Product used", 150, "e.g. Calcium hypochlorite")}
-          {textField("dosage", "Dosage", 100, "e.g. 2 mg per litre")}
-          {textField("treated_by", "Treated by", 150)}
-          <label className={labelClass}>
-            Next treatment date
-            <input
-              type="date"
-              value={form.next_treatment_date}
-              onChange={(event) => update("next_treatment_date", event.target.value)}
-              className={inputClass}
-            />
-          </label>
-        </div>
-        <label className={labelClass}>
-          Notes
-          <textarea
-            rows={2}
-            maxLength={2000}
-            value={form.notes}
-            onChange={(event) => update("notes", event.target.value)}
-            className={inputClass}
-          />
-        </label>
+        <WaterTreatmentFields
+          value={form}
+          onChange={(changes) => setForm((current) => ({ ...current, ...changes }))}
+        />
         <div className="flex justify-end gap-2">
           {editingId !== null && (
             <button

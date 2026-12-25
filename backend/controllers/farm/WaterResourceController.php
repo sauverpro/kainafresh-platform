@@ -43,7 +43,7 @@ class WaterResourceController extends BaseController
     }
 
     /**
-     * POST /api/water-resources
+     * POST /api/water-resources, with an optional `treatment` already applied
      */
     public function store()
     {
@@ -69,9 +69,26 @@ class WaterResourceController extends BaseController
             $this->jsonResponse(['success' => false, 'message' => 'Source name is required'], 422);
         }
         $payload['farm_id'] = $farmId;
-        $resource = $this->waterResourceModel->create($payload);
 
-        if (!$resource) {
+        $treatment = null;
+        if (!empty($data['treatment'])) {
+            try {
+                $treatment = WaterTreatmentDetails::validate((array) $data['treatment']);
+            } catch (InvalidArgumentException $e) {
+                $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+        }
+
+        // The source and its first treatment are saved together or not at all.
+        $connection = Database::getInstance()->getConnection();
+        $connection->begin_transaction();
+        $resource = $this->waterResourceModel->create($payload);
+        $saved = $resource && ($treatment === null || (new WaterTreatment())->create(
+            $treatment + ['water_resource_id' => (int) $resource['id']]
+        ));
+
+        if (!$saved || !$connection->commit()) {
+            $connection->rollback();
             $this->jsonResponse(['success' => false, 'message' => 'Failed to create water resource'], 500);
         }
 
