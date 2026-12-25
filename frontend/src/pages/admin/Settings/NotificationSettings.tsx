@@ -292,7 +292,7 @@ export default function NotificationSettings() {
         <p className="mt-1 text-sm text-gray-600">
           {settings.last_automatic_run
             ? `Last automatic check: ${settings.last_automatic_run.created_at.slice(0, 16)} (server time).`
-            : "The automatic daily check has not run yet. Until it is set up on the server, use the button below."}
+            : ""}
         </p>
         <div className="mt-4 flex flex-wrap items-end gap-4">
           <button
