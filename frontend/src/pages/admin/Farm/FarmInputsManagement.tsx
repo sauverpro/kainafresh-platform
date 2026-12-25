@@ -16,8 +16,22 @@ import Modal from "../../../components/ui/Modal";
 import { apiGet, apiPost } from "../../../api/client";
 import { usePageTitle } from "../../../hooks/usePageTitle";
 import CompostBatches from "./CompostBatches";
-import { batchesOfInput, isCompostType } from "./inputBatches";
-import type { InputBatchRecord } from "./inputBatches";
+import { CompostFields } from "./CompostFields";
+import { compostFromBatch,
+  compostPayload,
+  compostProblem,
+  emptyCompost,
+  hasCompostDetails,
+} from "./compost";
+import type { CompostBatch, CompostForm } from "./compost";
+import {
+  COMPOST_INPUT_TYPE,
+  batchStockOfInput,
+  batchesOfType,
+  isCompostType,
+  nextBatchCode,
+} from "./inputBatches";
+import type { BatchReceipt, InputBatchRecord } from "./inputBatches";
 
 interface ApiResponse<T> {
   success: boolean;
@@ -50,17 +64,10 @@ interface FarmInputRecord {
   storage_location?: string | null;
 }
 
-interface FarmInputBatchRecord {
-  id: number | string;
-  farm_input_id: number | string;
-  received_quantity: number | string;
-  remaining_quantity: number | string;
+interface FarmInputBatchRecord extends BatchReceipt {
   unit_cost?: number | string | null;
   input_cost_currency?: string | null;
-  supplier_name?: string | null;
   purchase_date?: string | null;
-  expiry_date?: string | null;
-  batch_code?: string | null;
 }
 
 interface FarmInputMovementRecord {
@@ -83,7 +90,6 @@ interface FarmInputMovementRecord {
 
 interface InputForm {
   farm_id: string;
-  input_choice: string;
   batch_choice: string;
   batch_code: string;
   input_name: string;
@@ -108,16 +114,23 @@ function isAdjustmentType(value: string): value is AdjustmentType {
   return value === "correction" || value === "expired" || value === "damaged";
 }
 
-// Choices in the input and batch lists that are not an existing record.
+/** Batch choice that registers a new batch number. */
 const NEW = "new";
-const NO_BATCH = "none";
+const inputTypes = [
+  "Seeds",
+  COMPOST_INPUT_TYPE,
+  "Fertilizers",
+  "Pesticides",
+  "Herbicides",
+  "Tools",
+  "Other",
+];
 const EXPIRING_WITHIN_DAYS = 30;
 const inputClass =
   "mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-[#076935]";
 
 const createEmptyForm = (): InputForm => ({
   farm_id: "",
-  input_choice: "",
   batch_choice: "",
   batch_code: "",
   input_name: "",
@@ -256,6 +269,10 @@ export default function FarmInputsManagement() {
   const [activeTab, setActiveTab] = useState<"inventory" | "compost">(
     "inventory",
   );
+  const [composts, setComposts] = useState<CompostBatch[]>([]);
+  // Changes after a stock receipt, so the compost list reloads.
+  const [compostVersion, setCompostVersion] = useState(0);
+  const [compost, setCompost] = useState<CompostForm>(emptyCompost);
   const [batchesInput, setBatchesInput] = useState<FarmInputRecord | null>(null);
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -290,11 +307,13 @@ export default function FarmInputsManagement() {
         farmResponse,
         batchResponse,
         inputBatchResponse,
+        compostResponse,
       ] = await Promise.all([
         apiGet<ApiResponse<FarmInputRecord[]>>("/api/farm-inputs"),
         apiGet<ApiResponse<FarmRecord[]>>("/api/farms"),
         apiGet<ApiResponse<FarmInputBatchRecord[]>>("/api/farm-input-batches"),
         apiGet<ApiResponse<InputBatchRecord[]>>("/api/input-batches"),
+        apiGet<ApiResponse<CompostBatch[]>>("/api/compost-batches"),
       ]);
 
       if (
@@ -305,7 +324,9 @@ export default function FarmInputsManagement() {
         !batchResponse.success ||
         !Array.isArray(batchResponse.data) ||
         !inputBatchResponse.success ||
-        !Array.isArray(inputBatchResponse.data)
+        !Array.isArray(inputBatchResponse.data) ||
+        !compostResponse.success ||
+        !Array.isArray(compostResponse.data)
       ) {
         throw new Error("Farm inputs, batches, and farms could not be loaded.");
       }
@@ -314,6 +335,7 @@ export default function FarmInputsManagement() {
       setFarms(farmResponse.data);
       setBatches(batchResponse.data);
       setInputBatches(inputBatchResponse.data);
+      setComposts(compostResponse.data);
     } catch (error) {
       const message = errorMessage(error);
       setLoadError(message);
@@ -327,6 +349,15 @@ export default function FarmInputsManagement() {
     void loadData();
   }, [loadData]);
 
+  /** Batches of a type, without piles still composting on another farm. */
+  const availableBatches = (farmId: string, type: string) =>
+    batchesOfType(inputBatches, type).filter((batch) => {
+      const pile = composts.find(
+        (item) => String(item.id) === String(batch.compost_batch_id),
+      );
+      return !pile || pile.harvested_at || String(pile.farm_id) === farmId;
+    });
+
   const matchingInput = useMemo(() => {
     const inputName = form.input_name.trim().toLowerCase();
     if (!form.farm_id || !inputName) return null;
@@ -339,25 +370,23 @@ export default function FarmInputsManagement() {
       ) || null
     );
   }, [form.farm_id, form.input_name, inputs]);
-  const farmInputs = inputs.filter(
-    (input) => String(input.farm_id) === form.farm_id,
-  );
-  // Compost made on the farm only enters stock through its harvest.
-  const purchasableBatches = batchesOfInput(
-    inputBatches,
-    matchingInput?.id,
-  ).filter((batch) => !batch.compost_batch_id);
-  const selectedBatch = purchasableBatches.find(
+  const typeBatches = availableBatches(form.farm_id, form.input_type);
+  const selectedBatch = typeBatches.find(
     (batch) => String(batch.id) === form.batch_choice,
   );
   const typedBatchCode = form.batch_code.trim().toLowerCase();
   const duplicateBatch =
     form.batch_choice === NEW && typedBatchCode
-      ? batchesOfInput(inputBatches, matchingInput?.id).find(
+      ? batchesOfType(inputBatches, form.input_type).find(
           (batch) => batch.batch_code.trim().toLowerCase() === typedBatchCode,
         )
       : undefined;
-  const isCompost = isCompostType(form.input_type || matchingInput?.input_type);
+  // Compost details can be added until a batch has them.
+  const showsCompostDetails =
+    isCompostType(form.input_type) &&
+    (form.batch_choice === NEW ||
+      Boolean(selectedBatch && !selectedBatch.compost_harvested_at));
+  const isCompostHarvest = showsCompostDetails && hasCompostDetails(compost);
   const formInitialStock = matchingInput ? currentStock(matchingInput) : 0;
   const formQuantity = parseNumber(form.input_quantity) ?? 0;
   const formUnitCost = parseNumber(form.input_cost) ?? 0;
@@ -442,6 +471,7 @@ export default function FarmInputsManagement() {
   const closeForm = () => {
     setIsFormOpen(false);
     setForm(createEmptyForm());
+    setCompost(emptyCompost());
   };
 
   const openNewInput = () => {
@@ -449,66 +479,115 @@ export default function FarmInputsManagement() {
     setIsFormOpen(true);
   };
 
+  /** Loads the chosen batch, or prepares a new batch number. */
+  const withBatch = (current: InputForm, choice: string): InputForm => {
+    const updated = { ...current, batch_choice: choice, batch_code: "" };
+    if (choice === NEW) {
+      updated.batch_code = nextBatchCode(inputBatches, updated.input_type);
+      updated.expiry_date = "";
+      setCompost(emptyCompost());
+      return updated;
+    }
+    const batch = inputBatches.find((item) => String(item.id) === choice);
+    if (!batch) return updated;
+
+    const pile = composts.find(
+      (item) => String(item.id) === String(batch.compost_batch_id),
+    );
+    setCompost(
+      pile && !pile.harvested_at ? compostFromBatch(pile) : emptyCompost(),
+    );
+    const name = updated.input_name.trim().toLowerCase();
+    // The last receipt only describes this input if it was the same input.
+    if (batch.input_name && (!name || name === batch.input_name.trim().toLowerCase())) {
+      const registered = inputs.find(
+        (input) =>
+          String(input.farm_id) === updated.farm_id &&
+          input.input_name.trim().toLowerCase() ===
+            batch.input_name!.trim().toLowerCase(),
+      );
+      updated.input_name = batch.input_name;
+      updated.input_unit = batch.input_unit || updated.input_unit;
+      updated.minimum_stock = String(
+        parseNumber(registered?.minimum_stock) ??
+          parseNumber(updated.minimum_stock) ??
+          0,
+      );
+      updated.supplier_name = batch.supplier_name || "";
+      updated.supplier_contact = batch.supplier_contact || "";
+      updated.storage_location = batch.storage_location || "";
+      updated.expiry_date = batch.expiry_date?.slice(0, 10) || "";
+      updated.input_cost_currency = batch.input_cost_currency || "RWF";
+      if (batch.unit_cost != null) {
+        updated.input_cost = String(Number(batch.unit_cost));
+      }
+    }
+    return updated;
+  };
+
+  /** Checks which batches a type has: none, one, or several to choose from. */
+  const withType = (current: InputForm, type: string): InputForm => {
+    const updated = { ...current, input_type: type };
+    if (!type) return { ...updated, batch_choice: "", batch_code: "" };
+    const found = availableBatches(updated.farm_id, type);
+    if (found.length === 0) return withBatch(updated, NEW);
+    return withBatch(updated, found.length === 1 ? String(found[0].id) : "");
+  };
+
   const updateForm = (key: keyof InputForm, value: string) => {
-    setForm((current) => {
-      const updated = { ...current, [key]: value };
-      if (key === "farm_id") {
-        updated.input_choice = "";
-        updated.input_name = "";
-      }
-      if (key === "input_choice") {
-        updated.input_name =
-          inputs.find((input) => String(input.id) === value)?.input_name || "";
-      }
-      if (key === "farm_id" || key === "input_choice" || key === "input_name") {
-        updated.batch_choice = "";
-        updated.batch_code = "";
-        updated.expiry_date = "";
-      }
-      if (key === "batch_choice") {
-        const previous = inputBatches.find(
-          (batch) => String(batch.id) === current.batch_choice,
+    if (key === "input_type") {
+      setForm(withType(form, value));
+      return;
+    }
+    if (key === "batch_choice") {
+      setForm(withBatch(form, value));
+      return;
+    }
+
+    let updated = { ...form, [key]: value };
+    if (key === "farm_id" || key === "input_name") {
+      const findInput = (farmId: string, name: string) =>
+        inputs.find(
+          (input) =>
+            String(input.farm_id) === farmId &&
+            input.input_name.trim().toLowerCase() === name.trim().toLowerCase(),
         );
-        const batch = inputBatches.find((item) => String(item.id) === value);
-        updated.batch_code = "";
-        if (batch) {
-          updated.expiry_date = batch.expiry_date?.slice(0, 10) || "";
-          updated.supplier_name = batch.supplier_name || "";
-          updated.supplier_contact = batch.supplier_contact || "";
-          updated.storage_location = batch.storage_location || "";
-          updated.input_cost_currency = batch.input_cost_currency || "RWF";
-          if (batch.unit_cost != null) {
-            updated.input_cost = String(Number(batch.unit_cost));
-          }
-        } else if (previous) {
-          updated.expiry_date = "";
+      const existing = findInput(updated.farm_id, updated.input_name);
+      if (existing) {
+        updated = {
+          ...updated,
+          minimum_stock: String(parseNumber(existing.minimum_stock) ?? 0),
+          input_unit: existing.input_unit || "",
+          input_cost:
+            existing.input_cost == null ? "" : String(existing.input_cost),
+          input_cost_currency: existing.input_cost_currency || "RWF",
+          supplier_name: existing.supplier_name || "",
+          supplier_contact: existing.supplier_contact || "",
+          storage_location: existing.storage_location || "",
+        };
+        if (existing.input_type && existing.input_type !== form.input_type) {
+          updated = withType(updated, existing.input_type);
         }
       }
-      if (key === "farm_id" || key === "input_choice" || key === "input_name") {
-        const inputName = updated.input_name.trim().toLowerCase();
-        const existing =
-          inputName && updated.farm_id
-            ? inputs.find(
-                (input) =>
-                  String(input.farm_id) === updated.farm_id &&
-                  input.input_name.trim().toLowerCase() === inputName,
-              )
-            : null;
-        updated.minimum_stock = String(
-          parseNumber(existing?.minimum_stock) ?? 0,
-        );
-        updated.input_type = existing?.input_type || "";
-        updated.input_unit = existing?.input_unit || "";
-        updated.input_cost =
-          existing?.input_cost == null ? "" : String(existing.input_cost);
-        updated.input_cost_currency =
-          existing?.input_cost_currency || "RWF";
-        updated.supplier_name = existing?.supplier_name || "";
-        updated.supplier_contact = existing?.supplier_contact || "";
-        updated.storage_location = existing?.storage_location || "";
+      // Piles belong to a farm, so the compost batch is chosen again.
+      if (key === "farm_id" && isCompostType(updated.input_type)) {
+        updated = withType(updated, updated.input_type);
       }
-      return updated;
+    }
+    setForm(updated);
+  };
+
+  const openCompostHarvest = (batch: CompostBatch) => {
+    setForm({
+      ...createEmptyForm(),
+      farm_id: String(batch.farm_id),
+      input_type: COMPOST_INPUT_TYPE,
+      input_unit: "kg",
+      input_cost: "0",
+      batch_choice: String(batch.input_batch_id),
     });
+    setCompost(compostFromBatch(batch));
+    setIsFormOpen(true);
   };
 
   const saveInput = async (event: FormEvent<HTMLFormElement>) => {
@@ -531,8 +610,13 @@ export default function FarmInputsManagement() {
 
     if (duplicateBatch) {
       toast.error(
-        `Batch ${duplicateBatch.batch_code} already exists. Choose it from the batch list.`,
+        `Batch ${duplicateBatch.batch_code} already exists. Select it from the list.`,
       );
+      return;
+    }
+    const problem = showsCompostDetails ? compostProblem(compost) : null;
+    if (problem) {
+      toast.error(problem);
       return;
     }
 
@@ -541,6 +625,7 @@ export default function FarmInputsManagement() {
       const payload = {
         input_batch_id: selectedBatch ? Number(selectedBatch.id) : null,
         batch_code: form.batch_choice === NEW ? form.batch_code.trim() : null,
+        compost: showsCompostDetails ? compostPayload(compost) : null,
         farm_id: Number(form.farm_id),
         input_name: form.input_name.trim(),
         input_type: form.input_type.trim() || null,
@@ -568,6 +653,7 @@ export default function FarmInputsManagement() {
 
       toast.success("Stock receipt recorded successfully.");
       closeForm();
+      setCompostVersion((version) => version + 1);
       await loadData();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -810,8 +896,10 @@ export default function FarmInputsManagement() {
       {activeTab === "compost" && (
         <CompostBatches
           farms={farms}
-          inputs={inputs}
-          onStockChanged={() => void loadData()}
+          nextCode={nextBatchCode(inputBatches, COMPOST_INPUT_TYPE)}
+          onChanged={() => void loadData()}
+          onHarvest={openCompostHarvest}
+          key={compostVersion}
         />
       )}
 
@@ -994,14 +1082,14 @@ export default function FarmInputsManagement() {
                         {input.storage_location || "—"}
                       </td>
                       <td className="px-4 py-4 text-right">
-                        {batchesOfInput(inputBatches, input.id).length > 0 && (
+                        {batchStockOfInput(batches, input.id).length > 0 && (
                           <button
                             type="button"
                             onClick={() => setBatchesInput(input)}
                             className="mr-2 inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold text-gray-600 transition hover:bg-gray-50"
                           >
                             <Layers size={14} />
-                            Batches ({batchesOfInput(inputBatches, input.id).length})
+                            Batches ({batchStockOfInput(batches, input.id).length})
                           </button>
                         )}
                         <button
@@ -1042,7 +1130,7 @@ export default function FarmInputsManagement() {
             <thead className="bg-gray-50 text-xs uppercase text-gray-500">
               <tr>
                 {[
-                  "Batch ID",
+                  "Batch number",
                   "Times received",
                   "Total received",
                   "Remaining",
@@ -1056,29 +1144,20 @@ export default function FarmInputsManagement() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {batchesOfInput(inputBatches, batchesInput?.id).map((batch) => (
+              {batchStockOfInput(batches, batchesInput?.id).map((batch) => (
                 <tr key={batch.id}>
                   <td className="px-3 py-3 font-semibold text-gray-900">
-                    {batch.batch_code}
-                    {batch.compost_batch_id && (
-                      <span className="mt-1 block text-xs font-normal text-gray-500">
-                        Made on the farm
-                      </span>
-                    )}
+                    {batch.code}
                   </td>
-                  <td className="px-3 py-3">{batch.receipt_count}</td>
+                  <td className="px-3 py-3">{batch.receipts}</td>
                   <td className="px-3 py-3">
-                    {formatNumber(parseNumber(batch.received_quantity) ?? 0)}{" "}
-                    {batchesInput?.input_unit}
+                    {formatNumber(batch.received)} {batchesInput?.input_unit}
                   </td>
                   <td className="px-3 py-3 font-semibold">
-                    {formatNumber(parseNumber(batch.remaining_quantity) ?? 0)}{" "}
-                    {batchesInput?.input_unit}
+                    {formatNumber(batch.remaining)} {batchesInput?.input_unit}
                   </td>
-                  <td className="px-3 py-3">
-                    {batch.expiry_date?.slice(0, 10) || "—"}
-                  </td>
-                  <td className="px-3 py-3">{batch.supplier_name || "—"}</td>
+                  <td className="px-3 py-3">{batch.expiry || "—"}</td>
+                  <td className="px-3 py-3">{batch.supplier || "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -1110,33 +1189,11 @@ export default function FarmInputsManagement() {
                 ))}
               </select>
             </label>
+            {renderField("input_name", "Input name", "text", true)}
             <label className="block text-xs font-semibold text-gray-700">
-              Input *
+              Input type *
               <select
                 required
-                disabled={!form.farm_id}
-                value={form.input_choice}
-                onChange={(event) =>
-                  updateForm("input_choice", event.target.value)
-                }
-                className={inputClass}
-              >
-                <option value="">
-                  {form.farm_id ? "Select an input" : "Select a farm first"}
-                </option>
-                {farmInputs.map((input) => (
-                  <option key={input.id} value={String(input.id)}>
-                    {input.input_name}
-                  </option>
-                ))}
-                <option value={NEW}>+ Add a new input</option>
-              </select>
-            </label>
-            {form.input_choice === NEW &&
-              renderField("input_name", "New input name", "text", true)}
-            <label className="block text-xs font-semibold text-gray-700">
-              Input type
-              <select
                 value={form.input_type}
                 onChange={(event) =>
                   updateForm("input_type", event.target.value)
@@ -1152,12 +1209,15 @@ export default function FarmInputsManagement() {
                
                 <option value="Tools">Tools</option>
                 <option value="Other">Other</option>
+                {form.input_type && !inputTypes.includes(form.input_type) && (
+                  <option value={form.input_type}>{form.input_type}</option>
+                )}
               </select>
             </label>
-            {form.input_choice && (
-              <div className="grid gap-4 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 sm:col-span-2 sm:grid-cols-2">
+            {form.input_type && (
+              <>
                 <label className="block text-xs font-semibold text-gray-700">
-                  Batch *
+                  Batch number *
                   <select
                     required
                     value={form.batch_choice}
@@ -1167,27 +1227,31 @@ export default function FarmInputsManagement() {
                     className={inputClass}
                   >
                     <option value="">
-                      {purchasableBatches.length > 0
-                        ? `Select a batch (${purchasableBatches.length} found)`
-                        : "No batches yet, choose an option"}
+                      Select a batch number ({typeBatches.length} found)
                     </option>
-                    {purchasableBatches.map((batch) => (
+                    {typeBatches.map((batch) => (
                       <option key={batch.id} value={String(batch.id)}>
                         {batch.batch_code}
-                        {batch.expiry_date
-                          ? ` · expires ${batch.expiry_date.slice(0, 10)}`
-                          : ""}
+                        {batch.input_name
+                          ? ` · ${batch.input_name}`
+                          : batch.compost_batch_id
+                            ? " · composting"
+                            : ""}
                       </option>
                     ))}
-                    <option value={NEW}>+ New batch ID</option>
-                    {!isCompost && (
-                      <option value={NO_BATCH}>No batch ID</option>
-                    )}
+                    <option value={NEW}>+ Create a new batch number</option>
                   </select>
+                  {selectedBatch && (
+                    <span className="mt-1 block font-normal text-gray-500">
+                      {Number(selectedBatch.receipt_count) > 0
+                        ? `Recorded ${selectedBatch.receipt_count} ${Number(selectedBatch.receipt_count) === 1 ? "time" : "times"} before`
+                        : "Not in stock yet"}
+                    </span>
+                  )}
                 </label>
                 {form.batch_choice === NEW && (
                   <label className="block text-xs font-semibold text-gray-700">
-                    New batch ID *
+                    New batch number *
                     <input
                       required
                       maxLength={100}
@@ -1197,35 +1261,32 @@ export default function FarmInputsManagement() {
                       }
                       className={inputClass}
                     />
-                    {duplicateBatch && (
-                      <span role="alert" className="mt-1 block text-red-700">
-                        {duplicateBatch.compost_batch_id
-                          ? "This is compost made on the farm. Harvest it under Compost batches."
-                          : "This batch already exists. Choose it from the list."}
-                      </span>
-                    )}
+                    <span
+                      className={`mt-1 block font-normal ${duplicateBatch ? "text-red-700" : "text-gray-500"}`}
+                    >
+                      {duplicateBatch
+                        ? "This number already exists. Select it from the list."
+                        : "Created for you. Change it if the package has its own number."}
+                    </span>
                   </label>
                 )}
-                {selectedBatch && (
-                  <p className="self-end text-xs text-gray-600">
-                    Received {selectedBatch.receipt_count}{" "}
-                    {Number(selectedBatch.receipt_count) === 1 ? "time" : "times"},{" "}
-                    {formatNumber(
-                      parseNumber(selectedBatch.remaining_quantity) ?? 0,
-                    )}{" "}
-                    {matchingInput?.input_unit} left. Its details are filled in
-                    below.
-                  </p>
-                )}
-                {isCompost && (
-                  <p className="text-xs text-gray-600 sm:col-span-2">
-                    Use this form for compost you buy. For compost made on the
-                    farm, use the Compost batches tab.
-                  </p>
-                )}
-              </div>
+              </>
             )}
-            {renderField("input_quantity", "Quantity received", "number", true, "0.01")}
+            {showsCompostDetails && (
+              <CompostFields
+                value={compost}
+                onChange={(changes) =>
+                  setCompost((current) => ({ ...current, ...changes }))
+                }
+              />
+            )}
+            {renderField(
+              "input_quantity",
+              isCompostHarvest ? "Harvest quantity" : "Quantity received",
+              "number",
+              true,
+              "0.01",
+            )}
             {renderField("input_unit", "Unit")}
             <label className="block text-xs font-semibold text-gray-700">
               Starting stock
@@ -1265,24 +1326,9 @@ export default function FarmInputsManagement() {
             </label>
             {renderField("supplier_name", "Supplier")}
             {renderField("supplier_contact", "Supplier contact")}
-            {renderField("purchase_date", "Purchase date", "date")}
-            <label className="block text-xs font-semibold text-gray-700">
-              Expiry date
-              <input
-                type="date"
-                readOnly={Boolean(selectedBatch?.expiry_date)}
-                value={form.expiry_date}
-                onChange={(event) =>
-                  updateForm("expiry_date", event.target.value)
-                }
-                className={`${inputClass} ${selectedBatch?.expiry_date ? "bg-gray-50" : ""}`}
-              />
-              {selectedBatch?.expiry_date && (
-                <span className="mt-1 block font-normal text-gray-500">
-                  Set by batch {selectedBatch.batch_code}
-                </span>
-              )}
-            </label>
+            {!isCompostHarvest &&
+              renderField("purchase_date", "Purchase date", "date")}
+            {renderField("expiry_date", "Expiry date", "date")}
             {renderField("storage_location", "Storage location")}
             <label className="block text-xs font-semibold text-gray-700 sm:col-span-2">
               Receipt notes

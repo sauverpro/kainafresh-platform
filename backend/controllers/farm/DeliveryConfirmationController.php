@@ -10,13 +10,11 @@ class DeliveryConfirmationController extends BaseController
 
     private $revenueModel;
     private $farmCustomerModel;
-    private $userModel;
 
     public function __construct()
     {
         $this->revenueModel = new FarmRevenue();
         $this->farmCustomerModel = new FarmCustomer();
-        $this->userModel = new User();
     }
 
     /**
@@ -27,11 +25,6 @@ class DeliveryConfirmationController extends BaseController
      */
     public function send($id)
     {
-        $user = $this->userModel->findByUserId($this->getAuthenticatedUserId());
-        if (!$user || !in_array($user['role'], ['admin', 'sales_manager'], true)) {
-            $this->reject('Unauthorized access.', 403);
-        }
-
         $id = (int) $id;
         $sale = $this->revenueModel->findDelivery('id', $id);
         if (!$sale) {

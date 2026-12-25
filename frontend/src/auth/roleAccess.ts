@@ -1,15 +1,16 @@
 import type { UserProfile } from "../api/client";
 
-export type UserRole = "admin" | "sales_manager" | "customer";
+export type UserRole = "admin" | "sales_manager" | "farm_manager" | "customer";
 
 /**
  * Which sidebar nav item ids each role is allowed to see.
  * `admin` can access everything; `sales_manager` only inventory,
- * customers and sales.
+ * customers and sales; `farm_manager` only farm management.
  */
 const NAV_ACCESS: Record<string, UserRole[]> = {
   dashboard: ["admin"],
   hr: ["admin"],
+  farm: ["admin", "farm_manager"],
   cms: ["admin"],
   settings: ["admin"],
   inventory: ["admin", "sales_manager"],
@@ -30,6 +31,7 @@ const NAV_ACCESS: Record<string, UserRole[]> = {
 export const DEFAULT_HOME: Record<UserRole, string> = {
   admin: "/dashboard",
   sales_manager: "/sales",
+  farm_manager: "/admin/farm/dashboard",
   customer: "/customer/dashboard",
 };
 
@@ -42,6 +44,9 @@ export function normalizeRole(role?: string): UserRole {
     case "sales-manager":
     case "salesmanager":
       return "sales_manager";
+    case "farm_manager":
+    case "farm-manager":
+      return "farm_manager";
     default:
       return "customer";
   }
@@ -62,13 +67,17 @@ export function canAccessNav(itemId: string, user?: UserProfile | null): boolean
 
 /**
  * Whether a role may visit a given pathname. Admin can access everything;
- * sales_manager only inventory, customers and sales pages.
+ * sales_manager only inventory, customers and sales pages; farm_manager only
+ * farm management.
  */
 export function canAccessPath(pathname: string, user?: UserProfile | null): boolean {
   const role = roleOf(user);
   if (role === "admin") return true;
   if (role === "customer") {
     return pathname.startsWith("/customer");
+  }
+  if (role === "farm_manager") {
+    return pathname.startsWith("/admin/farm/");
   }
   if (role === "sales_manager") {
     return (

@@ -2,9 +2,6 @@
 
 class FarmInputStockService
 {
-    private const COMPOST_TYPE = 'Organic manure/compost';
-    private const COMPOST_QUALITIES = ['Excellent', 'Good', 'Fair', 'Poor'];
-
     private $db;
 
     public function __construct()
@@ -25,117 +22,7 @@ class FarmInputStockService
         }
     }
 
-    /**
-     * Finds the farm's compost input by name, or registers it without stock.
-     * Must run inside a transaction.
-     */
-    public function findOrCreateCompostInput($farmId, $name, $unit)
-    {
-        $name = trim((string) $name);
-        if ($name === '') {
-            throw new InvalidArgumentException('Input name is required.');
-        }
-        $this->execute('SELECT `id` FROM `farms` WHERE `id` = ? FOR UPDATE', 'i', [$farmId]);
-        $input = $this->findInputByName($farmId, $name);
-        if ($input) {
-            $type = $this->nullableString($input['input_type'] ?? null);
-            if ($type !== null && strcasecmp($type, self::COMPOST_TYPE) !== 0) {
-                throw new InvalidArgumentException("$name is registered as $type, not as compost.");
-            }
-            if ($type === null) {
-                $this->execute(
-                    'UPDATE `farm_inputs` SET `input_type` = ? WHERE `id` = ?',
-                    'si',
-                    [self::COMPOST_TYPE, (int) $input['id']]
-                );
-            }
-            return $input;
-        }
-
-        $unit = $this->nullableString($unit);
-        if ($unit === null || strlen($unit) > 20) {
-            throw new InvalidArgumentException('Enter a unit of 20 characters or fewer for the compost.');
-        }
-        return (new FarmInput())->create([
-            'farm_id' => $farmId,
-            'input_name' => $name,
-            'input_type' => self::COMPOST_TYPE,
-            'input_quantity' => 0,
-            'input_unit' => $unit,
-            'initial_stock' => 0,
-            'current_stock' => 0,
-            'minimum_stock' => 0,
-            'input_cost' => 0,
-            'input_cost_currency' => 'RWF',
-            'total_cost' => 0,
-        ]);
-    }
-
-    /**
-     * Records the harvest of a locked compost batch and receives it into stock.
-     * Must run inside a transaction.
-     */
-    public function harvestCompost($compost, $data, $createdBy = null)
-    {
-        $harvestedAt = DateTime::createFromFormat(
-            '!Y-m-d H:i',
-            str_replace('T', ' ', substr((string) ($data['harvested_at'] ?? ''), 0, 16))
-        );
-        // One day of allowance covers users ahead of the server's time zone.
-        if (!$harvestedAt || $harvestedAt > new DateTime('+1 day')) {
-            throw new InvalidArgumentException('Enter a valid harvest date and time that is not in the future.');
-        }
-        $harvestDate = $harvestedAt->format('Y-m-d');
-        $endDate = $this->dateValue($data['end_date'] ?? null) ?: $harvestDate;
-        if ($endDate < $compost['start_date'] || $endDate > $harvestDate) {
-            throw new InvalidArgumentException(
-                'Composting must finish after it started and not after the harvest.'
-            );
-        }
-        $quality = $data['harvest_quality'] ?? null;
-        if (!in_array($quality, self::COMPOST_QUALITIES, true)) {
-            throw new InvalidArgumentException('Choose the harvest quality.');
-        }
-        $quantity = $this->amount($data['harvest_quantity'] ?? null, 'Harvest quantity', false);
-
-        $logs = (new CompostBatch())->logSummary((int) $compost['id']);
-        $missing = array_keys(array_filter([
-            'a temperature reading' => !(int) $logs['temperatures'],
-            'a moisture reading' => !(int) $logs['moistures'],
-            'a turning date' => !(int) $logs['turnings'],
-        ]));
-        if ($missing) {
-            throw new InvalidArgumentException('Before harvest, log ' . implode(', ', $missing) . '.');
-        }
-        if ($logs['last_date'] > $harvestDate) {
-            throw new InvalidArgumentException("Harvest cannot be before the last log ({$logs['last_date']}).");
-        }
-
-        $batch = (new InputBatch())->find((int) $compost['input_batch_id']);
-        $input = $this->findInputForUpdate((int) $batch['farm_input_id']);
-        $notes = $this->nullableString($data['harvest_notes'] ?? null);
-        $this->receiveWithinTransaction([
-            'farm_id' => $input['farm_id'],
-            'input_name' => $input['input_name'],
-            'input_quantity' => $quantity,
-            'input_cost' => ($data['unit_cost'] ?? '') === '' ? 0 : $data['unit_cost'],
-            'input_cost_currency' => $input['input_cost_currency'],
-            'purchase_date' => $harvestDate,
-            'storage_location' => $data['storage_location'] ?? null,
-            'input_batch_id' => $batch['id'],
-            'notes' => 'Compost harvest' . ($notes === null ? '' : ": $notes"),
-        ], $createdBy, true);
-
-        (new CompostBatch())->update((int) $compost['id'], [
-            'end_date' => $endDate,
-            'harvested_at' => $harvestedAt->format('Y-m-d H:i:s'),
-            'harvest_quantity' => $quantity,
-            'harvest_quality' => $quality,
-            'harvest_notes' => $notes,
-        ]);
-    }
-
-    private function receiveWithinTransaction($data, $createdBy, $isCompostHarvest = false)
+    private function receiveWithinTransaction($data, $createdBy)
     {
         $farmId = $this->positiveInteger($data['farm_id'] ?? null, 'Farm');
         $name = trim((string) ($data['input_name'] ?? ''));
@@ -171,6 +58,20 @@ class FarmInputStockService
         }
 
         $existing = $this->findInputByName($farmId, $name);
+        $existingType = $this->nullableString($existing['input_type'] ?? null);
+        if ($inputType !== null && $existingType !== null && strcasecmp($inputType, $existingType) !== 0) {
+            throw new InvalidArgumentException("$name is already registered as $existingType.");
+        }
+        $inputType = $existingType ?? $inputType;
+        if ($inputType === null) {
+            throw new InvalidArgumentException('Choose the input type.');
+        }
+        $inputBatch = $this->resolveInputBatch($inputType, $data, $userId);
+        if (strcasecmp($inputType, CompostDetails::INPUT_TYPE) === 0) {
+            $harvestDate = $this->recordCompostHarvest($inputBatch, $farmId, $data['compost'] ?? null, $quantity);
+            $purchaseDate = $harvestDate ?? $purchaseDate;
+        }
+
         $before = $existing
             ? (float) ($existing['current_stock'] ?? 0)
             : 0.0;
@@ -245,23 +146,6 @@ class FarmInputStockService
             $inputId = (int) $statement->insert_id;
         }
 
-        $inputBatch = $this->resolveInputBatch($inputId, $data, $expiryDate, $userId);
-        if (
-            $inputBatch === null &&
-            strcasecmp((string) ($inputType ?? $existing['input_type'] ?? ''), self::COMPOST_TYPE) === 0
-        ) {
-            throw new InvalidArgumentException('Enter the batch ID for organic manure or compost.');
-        }
-        if ($inputBatch !== null) {
-            if (!$isCompostHarvest && $this->isFarmCompost((int) $inputBatch['id'])) {
-                throw new InvalidArgumentException(
-                    "Batch {$inputBatch['batch_code']} is composted on the farm. "
-                    . 'Add it to stock by harvesting it under Compost batches.'
-                );
-            }
-            $expiryDate = $inputBatch['expiry_date'];
-        }
-
         $batchId = $this->insertBatch(
             $inputId,
             $quantity,
@@ -275,7 +159,7 @@ class FarmInputStockService
             $storageLocation,
             $userId,
             $notes,
-            $inputBatch === null ? null : (int) $inputBatch['id']
+            (int) $inputBatch['id']
         );
         $this->insertMovement(
             $inputId,
@@ -309,69 +193,74 @@ class FarmInputStockService
         )->get_result()->fetch_assoc();
     }
 
-    /**
-     * Finds the batch a receipt belongs to, or registers a new batch ID. The
-     * input row is locked by the caller, so a batch ID is never created twice.
-     */
-    private function resolveInputBatch($inputId, $data, $expiryDate, $userId)
+    /** Finds the chosen batch, or registers a new batch number for the type. */
+    private function resolveInputBatch($inputType, $data, $userId)
     {
         $batches = new InputBatch();
         $batchId = $this->nullableInteger($data['input_batch_id'] ?? null);
-        $code = $this->nullableString($data['batch_code'] ?? null);
-        if ($batchId !== null) {
-            $batch = $this->requireInputBatch($batchId, $inputId);
-        } elseif ($code !== null) {
-            if (mb_strlen($code) > 100) {
-                throw new InvalidArgumentException('Batch ID must be 100 characters or fewer.');
-            }
-            $batch = $batches->findByCode($inputId, $code);
-            if (!$batch) {
-                return $batches->create([
-                    'farm_input_id' => $inputId,
-                    'batch_code' => $code,
-                    'expiry_date' => $expiryDate,
-                    'created_by' => $userId,
-                ]);
-            }
-        } else {
+        if ($batchId === null) {
+            return $batches->register($inputType, $data['batch_code'] ?? null, $userId);
+        }
+        $batch = $batches->find($batchId);
+        if (!$batch || strcasecmp($batch['input_type'], $inputType) !== 0) {
+            throw new InvalidArgumentException("The selected batch does not belong to $inputType.");
+        }
+
+        return $batch;
+    }
+
+    /**
+     * Saves the composting record of a compost batch, if one was given. Returns
+     * the harvest date, or null when no record was saved.
+     */
+    private function recordCompostHarvest($inputBatch, $farmId, $details, $quantity)
+    {
+        $composts = new CompostBatch();
+        $compost = $composts->findByInputBatch((int) $inputBatch['id']);
+        if ($compost && $compost['harvested_at'] !== null) {
             return null;
         }
-
-        // A batch has one expiry date, whichever purchase it came with.
-        if ($expiryDate !== null && $batch['expiry_date'] === null) {
-            $this->execute(
-                'UPDATE `farm_input_batches` SET `expiry_date` = ? WHERE `input_batch_id` = ?',
-                'si',
-                [$expiryDate, (int) $batch['id']]
-            );
-            return $batches->update((int) $batch['id'], ['expiry_date' => $expiryDate]);
-        }
-        if ($expiryDate !== null && $expiryDate !== $batch['expiry_date']) {
-            throw new InvalidArgumentException(
-                "Batch {$batch['batch_code']} already has the expiry date {$batch['expiry_date']}."
-            );
+        if ($compost && (int) $compost['farm_id'] !== $farmId) {
+            throw new InvalidArgumentException('This compost pile belongs to another farm.');
         }
 
-        return $batch;
+        $record = CompostDetails::harvested($details, $quantity);
+        if ($record === null) {
+            if ($compost) {
+                throw new InvalidArgumentException(
+                    'This pile is still composting. Enter its harvest time to record it into stock.'
+                );
+            }
+            return null;
+        }
+        $compost = $compost
+            ? $composts->update((int) $compost['id'], $record['compost'])
+            : $composts->create(
+                ['input_batch_id' => (int) $inputBatch['id'], 'farm_id' => $farmId] + $record['compost']
+            );
+        $compostId = (int) $compost['id'];
+        $composts->replaceFeedstocks($compostId, $record['feedstocks']);
+        $composts->deleteLogs($compostId);
+        $logs = new CompostLog();
+        foreach ($record['logs'] as $log) {
+            $logs->create(['compost_batch_id' => $compostId] + $log);
+        }
+
+        return substr($record['compost']['harvested_at'], 0, 10);
     }
 
+    /** A usage can only take from a batch that this input was received under. */
     private function requireInputBatch($batchId, $inputId)
     {
-        $batch = (new InputBatch())->find((int) $batchId);
-        if (!$batch || (int) $batch['farm_input_id'] !== (int) $inputId) {
+        $receipt = $this->execute(
+            'SELECT `id` FROM `farm_input_batches`
+             WHERE `input_batch_id` = ? AND `farm_input_id` = ? LIMIT 1',
+            'ii',
+            [$batchId, $inputId]
+        )->get_result()->fetch_assoc();
+        if (!$receipt) {
             throw new InvalidArgumentException('The selected batch does not belong to this input.');
         }
-
-        return $batch;
-    }
-
-    private function isFarmCompost($inputBatchId)
-    {
-        return (bool) $this->execute(
-            'SELECT `id` FROM `compost_batches` WHERE `input_batch_id` = ?',
-            'i',
-            [$inputBatchId]
-        )->get_result()->fetch_assoc();
     }
 
     public function adjust(

@@ -25,7 +25,9 @@ export default function Header({ onOpenProfile }: HeaderProps) {
       ? "Admin"
       : user?.role === "sales_manager"
         ? "Sales Manager"
-        : "Customer";
+        : user?.role === "farm_manager"
+          ? "Farm Manager"
+          : "Customer";
 
   const handleLogout = () => {
     logout();

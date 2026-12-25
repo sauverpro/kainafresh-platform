@@ -45,6 +45,11 @@ const ROLE_OPTIONS: StatusOption[] = [
     label: "Sales Manager",
     dotClassName: "bg-sky-500",
   },
+  {
+    value: "farm_manager",
+    label: "Farm Manager",
+    dotClassName: "bg-lime-600",
+  },
   { value: "customer", label: "Customer", dotClassName: "bg-amber-500" },
 ];
 
@@ -68,27 +73,35 @@ interface ManagedUser {
   updated_at?: string;
 }
 
-type RoleKey = "admin" | "sales_manager" | "customer";
+type RoleKey = "admin" | "sales_manager" | "farm_manager" | "customer";
 type StatusKey = "active" | "inactive";
 
 interface UserStats {
   total: number;
   admin: number;
   salesManager: number;
+  farmManager: number;
   customer: number;
 }
 
 const ROLE_LABELS: Record<RoleKey, string> = {
   admin: "Admin",
   sales_manager: "Sales Manager",
+  farm_manager: "Farm Manager",
   customer: "Customer",
 };
 
-const ROLE_KEYS: RoleKey[] = ["admin", "sales_manager", "customer"];
+const ROLE_KEYS: RoleKey[] = [
+  "admin",
+  "sales_manager",
+  "farm_manager",
+  "customer",
+];
 
 const ROLE_BADGE: Record<RoleKey, string> = {
   admin: "bg-[#076935]/10 text-[#076935] ring-1 ring-[#076935]/25",
   sales_manager: "bg-[#F39927]/10 text-[#D97706] ring-1 ring-[#F39927]/30",
+  farm_manager: "bg-lime-50 text-lime-800 ring-1 ring-lime-300",
   customer: "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200",
 };
 
@@ -100,6 +113,7 @@ const STATUS_BADGE: Record<StatusKey, string> = {
 const ROLE_DOT: Record<RoleKey, string> = {
   admin: "bg-[#076935]",
   sales_manager: "bg-[#F39927]",
+  farm_manager: "bg-lime-600",
   customer: "bg-emerald-600",
 };
 
@@ -110,6 +124,7 @@ function normalizeRoleKey(role?: string): RoleKey {
   const r = (role || "").toLowerCase().trim().replace(/[\s\-_]+/g, "_");
   if (r === "admin") return "admin";
   if (r.includes("sales") || r === "sales_manager") return "sales_manager";
+  if (r === "farm_manager") return "farm_manager";
   return "customer";
 }
 
@@ -136,12 +151,14 @@ function computeStats(users: ManagedUser[]): UserStats {
     total: users.length,
     admin: 0,
     salesManager: 0,
+    farmManager: 0,
     customer: 0,
   };
   for (const u of users) {
     const role = normalizeRoleKey(u.role);
     if (role === "admin") stats.admin++;
     else if (role === "sales_manager") stats.salesManager++;
+    else if (role === "farm_manager") stats.farmManager++;
     else stats.customer++;
   }
   return stats;
@@ -397,6 +414,12 @@ export default function UserManagement() {
       value: stats.salesManager,
       icon: <UserCog size={22} className="text-[#F39927]" />,
       accent: "bg-[#F39927]/10",
+    },
+    {
+      label: "Farm Managers",
+      value: stats.farmManager,
+      icon: <UserCog size={22} className="text-lime-700" />,
+      accent: "bg-lime-50",
     },
     {
       label: "Customers",

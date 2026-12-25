@@ -56,12 +56,30 @@ class Router {
                 case 'auth':
                     $this->handleAuth();
                     break;
+                case 'farm':
+                    $this->handleAuth();
+                    $this->requireRole(['admin', 'farm_manager']);
+                    break;
                 default:
                     throw new Exception("Unknown middleware: " . $mw);
             }
         }
     }
     
+    /**
+     * Reads the role from the database, so a changed or removed user loses
+     * access immediately.
+     */
+    private function requireRole($roles) {
+        $user = (new User())->findByUserId($GLOBALS['authenticated_user_id']);
+        if (!$user || !in_array($user['role'], $roles, true)) {
+            $this->jsonResponse([
+                'success' => false,
+                'message' => 'You do not have access to farm management.'
+            ], 403);
+        }
+    }
+
     /**
      * Handle authentication middleware
      */

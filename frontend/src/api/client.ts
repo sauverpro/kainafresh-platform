@@ -29,7 +29,7 @@ export interface UserProfile {
   id: number | string;
   username?: string;
   email?: string;
-  role?: 'admin' | 'sales_manager' | 'customer' | string;
+  role?: 'admin' | 'sales_manager' | 'farm_manager' | 'customer' | string;
   full_name?: string;
   phone_number?: string;
   [key: string]: unknown;

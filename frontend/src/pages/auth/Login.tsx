@@ -51,7 +51,7 @@ interface LoginApiResponse {
       id: number;
       username: string;
       email: string;
-      role: 'admin' | 'sales_manager' | 'customer';
+      role: 'admin' | 'sales_manager' | 'farm_manager' | 'customer';
       full_name?: string;
       phone_number?: string;
     };

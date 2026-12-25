@@ -1,11 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { LoaderCircle, Pencil, Plus, Sprout, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import Modal from "../../../components/ui/Modal";
 import { apiDelete, apiGet, apiPost, apiPut } from "../../../api/client";
-import { isCompostType } from "./inputBatches";
+import { PileFields } from "./CompostFields";
+import {
+  emptyLog,
+  emptyPile,
+  feedstockPayload,
+  isTurned,
+  localDate,
+  pileFromBatch,
+} from "./compost";
+import type { CompostBatch, CompostLog, LogForm, PileForm } from "./compost";
 import { inputClass } from "./saleDetails";
 
 interface ApiResponse<T> {
@@ -19,103 +28,20 @@ interface FarmRecord {
   farm_name: string;
 }
 
-interface FarmInputRecord {
-  id: number | string;
-  farm_id: number | string;
-  input_name: string;
-  input_type?: string | null;
-  input_unit?: string | null;
-}
-
-interface CompostLog {
-  id: number | string;
-  log_date: string;
-  temperature?: number | string | null;
-  moisture?: number | string | null;
-  turned: number | string;
-  notes?: string | null;
-}
-
-interface CompostApplication {
-  id: number | string;
-  usage_date: string;
-  quantity: number | string;
-  application_method?: string | null;
-  crop_name?: string | null;
-  zone_name?: string | null;
-}
-
-interface CompostBatch {
-  id: number | string;
-  batch_code: string;
-  farm_id: number | string;
-  farm_name?: string | null;
-  input_name: string;
-  input_unit?: string | null;
-  start_date: string;
-  end_date?: string | null;
-  pile_length: number | string;
-  pile_width: number | string;
-  pile_height: number | string;
-  notes?: string | null;
-  harvested_at?: string | null;
-  harvest_quantity?: number | string | null;
-  harvest_quality?: string | null;
-  harvest_notes?: string | null;
-  remaining_quantity: number | string;
-  feedstocks: { id: number | string; material: string; quantity_kg: number | string }[];
-  logs: CompostLog[];
-  applications: CompostApplication[];
-}
-
-interface PileForm {
+interface StartForm extends PileForm {
   farm_id: string;
-  input_choice: string;
-  input_name: string;
-  input_unit: string;
   batch_code: string;
-  start_date: string;
-  pile_length: string;
-  pile_width: string;
-  pile_height: string;
-  feedstocks: Record<string, string>;
-  notes: string;
-}
-
-interface LogForm {
-  log_date: string;
-  temperature: string;
-  moisture: string;
-  turned: boolean;
-  notes: string;
-}
-
-interface HarvestForm {
-  end_date: string;
-  harvested_at: string;
-  harvest_quantity: string;
-  harvest_quality: string;
-  unit_cost: string;
-  storage_location: string;
-  harvest_notes: string;
 }
 
 interface Props {
   farms: FarmRecord[];
-  inputs: FarmInputRecord[];
-  onStockChanged: () => void;
+  /** Suggested batch number for a new pile. */
+  nextCode: string;
+  onChanged: () => void;
+  /** Opens the stock-in form for a finished pile. */
+  onHarvest: (batch: CompostBatch) => void;
 }
 
-const NEW_INPUT = "new";
-const materials = [
-  "Dry leaves",
-  "Green leaves",
-  "Manure",
-  "Paper",
-  "Woody materials",
-  "Eggshells",
-];
-const qualities = ["Excellent", "Good", "Fair", "Poor"];
 const labelClass = "block text-xs font-semibold text-gray-700";
 const primaryButton =
   "inline-flex items-center justify-center gap-2 rounded-lg bg-[#076935] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#055028] disabled:opacity-60";
@@ -124,17 +50,6 @@ const secondaryButton =
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "The request failed.";
-}
-
-function localDate(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${String(now.getDate()).padStart(2, "0")}`;
-}
-
-function localDateTime(): string {
-  const now = new Date();
-  return `${localDate()}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
 function formatDate(value?: string | null): string {
@@ -152,44 +67,22 @@ function formatDate(value?: string | null): string {
 const amount = (value?: number | string | null): string =>
   (Number(value) || 0).toLocaleString();
 
-const isTurned = (log: CompostLog): boolean => Number(log.turned) === 1;
+const todayLog = (): LogForm => ({ ...emptyLog(), log_date: localDate() });
 
-function emptyPile(): PileForm {
-  return {
-    farm_id: "",
-    input_choice: "",
-    input_name: "",
-    input_unit: "kg",
-    batch_code: "",
-    start_date: localDate(),
-    pile_length: "",
-    pile_width: "",
-    pile_height: "",
-    feedstocks: {},
-    notes: "",
-  };
-}
-
-function emptyLog(): LogForm {
-  return {
-    log_date: localDate(),
-    temperature: "",
-    moisture: "",
-    turned: false,
-    notes: "",
-  };
-}
-
-export default function CompostBatches({ farms, inputs, onStockChanged }: Props) {
+export default function CompostBatches({
+  farms,
+  nextCode,
+  onChanged,
+  onHarvest,
+}: Props) {
   const [batches, setBatches] = useState<CompostBatch[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [pile, setPile] = useState<PileForm | null>(null);
+  const [pile, setPile] = useState<StartForm | null>(null);
   const [editingId, setEditingId] = useState<number | string | null>(null);
   const [openId, setOpenId] = useState<number | string | null>(null);
-  const [log, setLog] = useState<LogForm>(emptyLog);
-  const [harvest, setHarvest] = useState<HarvestForm | null>(null);
+  const [log, setLog] = useState<LogForm>(todayLog);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -213,25 +106,6 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
   }, [loadData]);
 
   const openBatch = batches.find((batch) => String(batch.id) === String(openId));
-  const compostInputs = useMemo(
-    () =>
-      inputs.filter(
-        (input) =>
-          String(input.farm_id) === pile?.farm_id &&
-          isCompostType(input.input_type),
-      ),
-    [inputs, pile?.farm_id],
-  );
-  const missingLogs = openBatch
-    ? [
-        !openBatch.logs.some((item) => item.temperature != null) &&
-          "a temperature reading",
-        !openBatch.logs.some((item) => item.moisture != null) &&
-          "a moisture reading",
-        !openBatch.logs.some(isTurned) && "a turning date",
-      ].filter(Boolean)
-    : [];
-
   /** Runs one change and shows the returned batch. */
   const submit = async (
     request: () => Promise<ApiResponse<CompostBatch>>,
@@ -258,28 +132,16 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
     }
   };
 
-  const updatePile = (changes: Partial<PileForm>) =>
+  const updatePile = (changes: Partial<StartForm>) =>
     setPile((current) => (current ? { ...current, ...changes } : current));
 
   const openEdit = (batch: CompostBatch) => {
     setEditingId(batch.id);
     setOpenId(null);
     setPile({
-      ...emptyPile(),
+      ...pileFromBatch(batch),
       farm_id: String(batch.farm_id),
-      input_name: batch.input_name,
       batch_code: batch.batch_code,
-      start_date: batch.start_date.slice(0, 10),
-      pile_length: String(Number(batch.pile_length)),
-      pile_width: String(Number(batch.pile_width)),
-      pile_height: String(Number(batch.pile_height)),
-      feedstocks: Object.fromEntries(
-        batch.feedstocks.map((item) => [
-          item.material,
-          String(Number(item.quantity_kg)),
-        ]),
-      ),
-      notes: batch.notes || "",
     });
   };
 
@@ -291,31 +153,12 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
   const savePile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!pile) return;
-    const feedstocks = materials
-      .filter((material) => Number(pile.feedstocks[material]) > 0)
-      .map((material) => ({
-        material,
-        quantity_kg: Number(pile.feedstocks[material]),
-      }));
+    const feedstocks = feedstockPayload(pile.feedstocks);
     if (feedstocks.length === 0) {
       toast.error("Enter the quantity of at least one feedstock.");
       return;
     }
-    const existing = compostInputs.find(
-      (input) => String(input.id) === pile.input_choice,
-    );
-    const payload = {
-      farm_id: Number(pile.farm_id),
-      input_name: existing?.input_name || pile.input_name.trim(),
-      input_unit: existing?.input_unit || pile.input_unit.trim(),
-      batch_code: pile.batch_code.trim(),
-      start_date: pile.start_date,
-      pile_length: Number(pile.pile_length),
-      pile_width: Number(pile.pile_width),
-      pile_height: Number(pile.pile_height),
-      feedstocks,
-      notes: pile.notes.trim(),
-    };
+    const payload = { ...pile, batch_code: pile.batch_code.trim(), feedstocks };
     const saved = await submit(
       () =>
         editingId
@@ -325,9 +168,9 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
     );
     if (saved) {
       closePile();
-      setLog(emptyLog());
+      setLog(todayLog());
       setOpenId(saved.id);
-      onStockChanged();
+      onChanged();
     }
   };
 
@@ -337,7 +180,7 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
       () => apiPost(`/api/compost-batches/${openId}/logs`, log),
       "Log saved.",
     );
-    if (saved) setLog(emptyLog());
+    if (saved) setLog(todayLog());
   };
 
   const deleteLog = async (item: CompostLog) => {
@@ -360,49 +203,11 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
         current.filter((item) => String(item.id) !== String(batch.id)),
       );
       toast.success("Compost batch deleted.");
-      onStockChanged();
+      onChanged();
     } catch (error) {
       toast.error(errorMessage(error));
     }
   };
-
-  const saveHarvest = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!harvest) return;
-    const saved = await submit(
-      () =>
-        apiPost(`/api/compost-batches/${openId}/harvest`, {
-          ...harvest,
-          harvest_quantity: Number(harvest.harvest_quantity),
-        }),
-      "Compost harvested and added to stock.",
-    );
-    if (saved) {
-      setHarvest(null);
-      onStockChanged();
-    }
-  };
-
-  const pileField = (
-    key: "batch_code" | "start_date" | "pile_length" | "pile_width" | "pile_height",
-    label: string,
-    type: string,
-  ) => (
-    <label className={labelClass}>
-      {label} *
-      <input
-        required
-        type={type}
-        maxLength={type === "text" ? 100 : undefined}
-        min={type === "number" ? "0.01" : undefined}
-        max={type === "date" ? localDate() : undefined}
-        step={type === "number" ? "0.01" : undefined}
-        value={pile?.[key] ?? ""}
-        onChange={(event) => updatePile({ [key]: event.target.value })}
-        className={inputClass}
-      />
-    </label>
-  );
 
   return (
     <section className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
@@ -410,13 +215,20 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
         <div>
           <h2 className="text-base font-bold text-gray-900">Compost batches</h2>
           <p className="mt-1 text-xs text-gray-500">
-            Organic manure and compost made on the farm. Harvesting a batch adds
-            it to stock.
+            Follow piles while they are composting. Record a finished pile into
+            stock to complete its details.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => setPile(emptyPile())}
+          onClick={() =>
+            setPile({
+              ...emptyPile(),
+              start_date: localDate(),
+              farm_id: farms.length === 1 ? String(farms[0].id) : "",
+              batch_code: nextCode,
+            })
+          }
           disabled={farms.length === 0}
           className={primaryButton}
         >
@@ -483,7 +295,7 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
                         {batch.batch_code}
                       </p>
                       <p className="mt-1 text-xs text-gray-500">
-                        {batch.input_name}
+                        {batch.input_name || "Not in stock yet"}
                       </p>
                     </td>
                     <td className="px-4 py-4 text-gray-700">
@@ -513,7 +325,7 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
                         <>
                           {amount(batch.harvest_quantity)} {batch.input_unit}
                           <p className="mt-1 text-xs text-gray-500">
-                            {batch.harvest_quality},{" "}
+                            {batch.harvest_quality && `${batch.harvest_quality}, `}
                             {amount(batch.remaining_quantity)} left
                           </p>
                         </>
@@ -536,8 +348,7 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
                       <button
                         type="button"
                         onClick={() => {
-                          setLog(emptyLog());
-                          setHarvest(null);
+                          setLog(todayLog());
                           setOpenId(batch.id);
                         }}
                         className="rounded-lg border border-[#076935]/20 px-3 py-2 text-xs font-bold text-[#076935] hover:bg-emerald-50"
@@ -563,113 +374,34 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
           <form onSubmit={(event) => void savePile(event)} className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
               {!editingId && (
-                <>
-                  <label className={labelClass}>
-                    Farm *
-                    <select
-                      required
-                      value={pile.farm_id}
-                      onChange={(event) =>
-                        updatePile({
-                          farm_id: event.target.value,
-                          input_choice: "",
-                        })
-                      }
-                      className={inputClass}
-                    >
-                      <option value="">Select a farm</option>
-                      {farms.map((farm) => (
-                        <option key={farm.id} value={farm.id}>
-                          {farm.farm_name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className={labelClass}>
-                    Compost input *
-                    <select
-                      required
-                      disabled={!pile.farm_id}
-                      value={pile.input_choice}
-                      onChange={(event) =>
-                        updatePile({ input_choice: event.target.value })
-                      }
-                      className={inputClass}
-                    >
-                      <option value="">Select the input it becomes</option>
-                      {compostInputs.map((input) => (
-                        <option key={input.id} value={String(input.id)}>
-                          {input.input_name}
-                        </option>
-                      ))}
-                      <option value={NEW_INPUT}>+ Add a new compost input</option>
-                    </select>
-                  </label>
-                  {pile.input_choice === NEW_INPUT && (
-                    <>
-                      <label className={labelClass}>
-                        New input name *
-                        <input
-                          required
-                          maxLength={255}
-                          value={pile.input_name}
-                          onChange={(event) =>
-                            updatePile({ input_name: event.target.value })
-                          }
-                          className={inputClass}
-                        />
-                      </label>
-                      <label className={labelClass}>
-                        Unit *
-                        <input
-                          required
-                          maxLength={20}
-                          value={pile.input_unit}
-                          onChange={(event) =>
-                            updatePile({ input_unit: event.target.value })
-                          }
-                          className={inputClass}
-                        />
-                      </label>
-                    </>
-                  )}
-                </>
+                <label className={labelClass}>
+                  Farm *
+                  <select
+                    required
+                    value={pile.farm_id}
+                    onChange={(event) => updatePile({ farm_id: event.target.value })}
+                    className={inputClass}
+                  >
+                    <option value="">Select a farm</option>
+                    {farms.map((farm) => (
+                      <option key={farm.id} value={farm.id}>
+                        {farm.farm_name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
-              {pileField("batch_code", "Compost batch ID", "text")}
-              {pileField("start_date", "Composting start date", "date")}
-              <fieldset className="grid gap-3 rounded-lg border border-gray-200 p-3 sm:col-span-2 sm:grid-cols-3">
-                <legend className="px-1 text-xs font-bold text-gray-800">
-                  Pile dimensions (metres)
-                </legend>
-                {pileField("pile_length", "Length", "number")}
-                {pileField("pile_width", "Width", "number")}
-                {pileField("pile_height", "Height", "number")}
-              </fieldset>
-              <fieldset className="grid gap-3 rounded-lg border border-gray-200 p-3 sm:col-span-2 sm:grid-cols-3">
-                <legend className="px-1 text-xs font-bold text-gray-800">
-                  Feedstock inputs (kg), fill in the ones you used *
-                </legend>
-                {materials.map((material) => (
-                  <label key={material} className={labelClass}>
-                    {material}
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={pile.feedstocks[material] ?? ""}
-                      onChange={(event) =>
-                        updatePile({
-                          feedstocks: {
-                            ...pile.feedstocks,
-                            [material]: event.target.value,
-                          },
-                        })
-                      }
-                      className={inputClass}
-                    />
-                  </label>
-                ))}
-              </fieldset>
+              <label className={labelClass}>
+                Compost batch number *
+                <input
+                  required
+                  maxLength={100}
+                  value={pile.batch_code}
+                  onChange={(event) => updatePile({ batch_code: event.target.value })}
+                  className={inputClass}
+                />
+              </label>
+              <PileFields value={pile} onChange={updatePile} />
               <label className={`${labelClass} sm:col-span-2`}>
                 Notes
                 <textarea
@@ -699,24 +431,26 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
       {openBatch && (
         <Modal
           open
-          onClose={() => {
-            setOpenId(null);
-            setHarvest(null);
-          }}
+          onClose={() => setOpenId(null)}
           title={`Compost batch ${openBatch.batch_code}`}
           size="xl"
         >
           <div className="space-y-5 text-sm">
             <dl className="grid gap-x-4 gap-y-3 rounded-xl bg-gray-50 p-4 sm:grid-cols-3">
               {[
-                ["Input", openBatch.input_name],
+                ["Farm", openBatch.farm_name],
+                ["Input", openBatch.input_name || "Not in stock yet"],
                 [
                   "Composting dates",
-                  `${formatDate(openBatch.start_date)}${openBatch.end_date ? ` to ${formatDate(openBatch.end_date)}` : ", in progress"}`,
+                  `${formatDate(openBatch.start_date)}${openBatch.end_date ? ` to ${formatDate(openBatch.end_date)}` : openBatch.harvested_at ? "" : ", in progress"}`,
                 ],
                 [
                   "Pile (length × width × height)",
-                  `${Number(openBatch.pile_length)} × ${Number(openBatch.pile_width)} × ${Number(openBatch.pile_height)} m`,
+                  [openBatch.pile_length, openBatch.pile_width, openBatch.pile_height].some(
+                    (side) => side != null,
+                  )
+                    ? `${[openBatch.pile_length, openBatch.pile_width, openBatch.pile_height].map((side) => (side == null ? "?" : Number(side))).join(" × ")} m`
+                    : "",
                 ],
                 [
                   "Feedstock inputs",
@@ -761,25 +495,17 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
               ))}
             </dl>
 
-            {!openBatch.harvested_at && !harvest && (
+            {!openBatch.harvested_at && (
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={missingLogs.length > 0}
-                  onClick={() =>
-                    setHarvest({
-                      end_date: localDate(),
-                      harvested_at: localDateTime(),
-                      harvest_quantity: "",
-                      harvest_quality: "",
-                      unit_cost: "",
-                      storage_location: "",
-                      harvest_notes: "",
-                    })
-                  }
+                  onClick={() => {
+                    setOpenId(null);
+                    onHarvest(openBatch);
+                  }}
                   className={primaryButton}
                 >
-                  Harvest compost
+                  Harvest and record into stock
                 </button>
                 <button
                   type="button"
@@ -797,146 +523,10 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
                   <Trash2 size={14} />
                   Delete
                 </button>
-                {missingLogs.length > 0 && (
-                  <p className="text-xs text-amber-800">
-                    Before harvest, log {missingLogs.join(", ")}.
-                  </p>
-                )}
               </div>
             )}
 
-            {harvest && (
-              <form
-                onSubmit={(event) => void saveHarvest(event)}
-                className="grid gap-4 rounded-xl border border-emerald-200 p-4 sm:grid-cols-2"
-              >
-                <h3 className="font-bold text-gray-900 sm:col-span-2">
-                  Harvest compost
-                </h3>
-                <label className={labelClass}>
-                  Composting finished on *
-                  <input
-                    required
-                    type="date"
-                    min={openBatch.start_date.slice(0, 10)}
-                    max={harvest.harvested_at.slice(0, 10) || localDate()}
-                    value={harvest.end_date}
-                    onChange={(event) =>
-                      setHarvest({ ...harvest, end_date: event.target.value })
-                    }
-                    className={inputClass}
-                  />
-                </label>
-                <label className={labelClass}>
-                  Harvest time *
-                  <input
-                    required
-                    type="datetime-local"
-                    min={`${openBatch.start_date.slice(0, 10)}T00:00`}
-                    max={localDateTime()}
-                    value={harvest.harvested_at}
-                    onChange={(event) =>
-                      setHarvest({ ...harvest, harvested_at: event.target.value })
-                    }
-                    className={inputClass}
-                  />
-                </label>
-                <label className={labelClass}>
-                  Harvest quantity ({openBatch.input_unit || "units"}) *
-                  <input
-                    required
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={harvest.harvest_quantity}
-                    onChange={(event) =>
-                      setHarvest({
-                        ...harvest,
-                        harvest_quantity: event.target.value,
-                      })
-                    }
-                    className={inputClass}
-                  />
-                </label>
-                <label className={labelClass}>
-                  Harvest quality *
-                  <select
-                    required
-                    value={harvest.harvest_quality}
-                    onChange={(event) =>
-                      setHarvest({
-                        ...harvest,
-                        harvest_quality: event.target.value,
-                      })
-                    }
-                    className={inputClass}
-                  >
-                    <option value="">Select quality…</option>
-                    {qualities.map((quality) => (
-                      <option key={quality} value={quality}>
-                        {quality}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className={labelClass}>
-                  Cost per {openBatch.input_unit || "unit"} (optional)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={harvest.unit_cost}
-                    onChange={(event) =>
-                      setHarvest({ ...harvest, unit_cost: event.target.value })
-                    }
-                    className={inputClass}
-                  />
-                </label>
-                <label className={labelClass}>
-                  Storage location
-                  <input
-                    maxLength={255}
-                    value={harvest.storage_location}
-                    onChange={(event) =>
-                      setHarvest({
-                        ...harvest,
-                        storage_location: event.target.value,
-                      })
-                    }
-                    className={inputClass}
-                  />
-                </label>
-                <label className={`${labelClass} sm:col-span-2`}>
-                  Quality notes
-                  <textarea
-                    rows={2}
-                    value={harvest.harvest_notes}
-                    onChange={(event) =>
-                      setHarvest({ ...harvest, harvest_notes: event.target.value })
-                    }
-                    className={inputClass}
-                  />
-                </label>
-                <p className="text-xs text-gray-600 sm:col-span-2">
-                  This adds the quantity to {openBatch.input_name} stock and
-                  closes the batch. It cannot be changed afterwards.
-                </p>
-                <div className="flex justify-end gap-2 sm:col-span-2">
-                  <button
-                    type="button"
-                    onClick={() => setHarvest(null)}
-                    className={secondaryButton}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" disabled={isSaving} className={primaryButton}>
-                    {isSaving ? "Saving…" : "Save harvest"}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {!openBatch.harvested_at && !harvest && (
+            {!openBatch.harvested_at && (
               <form
                 onSubmit={(event) => void saveLog(event)}
                 className="grid gap-3 rounded-xl border border-gray-200 p-4 sm:grid-cols-3"
@@ -949,7 +539,7 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
                   <input
                     required
                     type="date"
-                    min={openBatch.start_date.slice(0, 10)}
+                    min={openBatch.start_date?.slice(0, 10)}
                     max={localDate()}
                     value={log.log_date}
                     onChange={(event) =>
@@ -1084,16 +674,21 @@ export default function CompostBatches({ farms, inputs, onStockChanged }: Props)
             {openBatch.harvested_at && (
               <div>
                 <h3 className="font-bold text-gray-900">Dates of application</h3>
+                {openBatch.application_date && (
+                  <p className="mt-2 text-gray-700">
+                    Recorded date: <strong>{formatDate(openBatch.application_date)}</strong>
+                  </p>
+                )}
                 {openBatch.applications.length === 0 ? (
                   <p className="mt-2 text-gray-500">
-                    Not applied yet. Record input usage with this batch in{" "}
+                    No usage recorded yet. Record input usage with this batch in{" "}
                     <Link
                       to="/admin/farm/crop-planning"
                       className="font-semibold text-[#076935] underline"
                     >
                       Crop Planning
                     </Link>{" "}
-                    and the date appears here.
+                    and each application appears here.
                   </p>
                 ) : (
                   <ul className="mt-2 divide-y divide-gray-100 rounded-lg border border-gray-100">

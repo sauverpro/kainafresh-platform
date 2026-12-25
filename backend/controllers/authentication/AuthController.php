@@ -45,7 +45,9 @@ protected $customerModel;
         }
         $data['password'] = password_hash($data['password'], PASSWORD_DEFAULT);
         
-        $data['role'] = $data['role'] ?? 'customer';
+        // Public sign-up only creates customers. Staff are added by an admin.
+        $data['role'] = 'customer';
+        $data['status'] = 'active';
 
         $user = $this->userModel->create($data);
             if($user['role'] ==='customer'){

@@ -61,6 +61,7 @@ import { useCart } from "../../context/CartContext";
 import CartDrawer from "../cart/CartDrawer";
 import MobileBottomNav from "./MobileBottomNav";
 import { useAuth } from "../../auth/AuthContext";
+import { DEFAULT_HOME, normalizeRole } from "../../auth/roleAccess";
 
 /**
  * Main Navbar Functional Component.
@@ -118,7 +119,8 @@ function Navbar() {
 
   const getRoleLabel = () => {
     if (user?.role === "admin") return "Administrator";
-    if (user?.role === "sales-manager") return "Sales Manager";
+    if (normalizeRole(user?.role) === "sales_manager") return "Sales Manager";
+    if (user?.role === "farm_manager") return "Farm Manager";
     if (user?.role === "customer") return "Customer Account";
     return user?.role || "Member";
   };
@@ -278,11 +280,7 @@ function Navbar() {
             {loggedIn && (
               <NavLink
                 to={
-                  user?.role === "admin"
-                    ? "/dashboard"
-                    : user?.role === "sales-manager" || user?.role === "sales_manager"
-                    ? "/sales"
-                    : "/customer/dashboard"
+                  DEFAULT_HOME[normalizeRole(user?.role)]
                 }
                 onClick={closeMenu}
                 className="btn-dashboard-nav"
@@ -322,11 +320,7 @@ function Navbar() {
                     <div className="profile-menu-items">
                       <NavLink
                         to={
-                          user?.role === "admin"
-                            ? "/dashboard"
-                            : user?.role === "sales-manager" || user?.role === "sales_manager"
-                            ? "/sales"
-                            : "/customer/dashboard"
+                          DEFAULT_HOME[normalizeRole(user?.role)]
                         }
                         className="profile-menu-item"
                         onClick={() => {

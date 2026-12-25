@@ -13,131 +13,130 @@ $router->addRoute('GET','/api/auth/me','AuthController@me','auth');
 |--------------------------------------------------------------------------
 */
 
-$router->addRoute('GET', '/api/farms', 'FarmController@index', 'auth');
-$router->addRoute('GET', '/api/farms/{id}', 'FarmController@show', 'auth');
-$router->addRoute('POST', '/api/farms', 'FarmController@store', 'auth');
-$router->addRoute('PUT', '/api/farms/{id}', 'FarmController@update', 'auth');
-$router->addRoute('DELETE', '/api/farms/{id}', 'FarmController@delete', 'auth');
+$router->addRoute('GET', '/api/farms', 'FarmController@index', 'farm');
+$router->addRoute('GET', '/api/farms/{id}', 'FarmController@show', 'farm');
+$router->addRoute('POST', '/api/farms', 'FarmController@store', 'farm');
+$router->addRoute('PUT', '/api/farms/{id}', 'FarmController@update', 'farm');
+$router->addRoute('DELETE', '/api/farms/{id}', 'FarmController@delete', 'farm');
 
-$router->addRoute('GET', '/api/crop-zones', 'CropZoneController@index', 'auth');
-$router->addRoute('GET', '/api/crop-zones/{id}', 'CropZoneController@show', 'auth');
-$router->addRoute('POST', '/api/crop-zones', 'CropZoneController@store', 'auth');
-$router->addRoute('PUT', '/api/crop-zones/{id}', 'CropZoneController@update', 'auth');
-$router->addRoute('DELETE', '/api/crop-zones/{id}', 'CropZoneController@delete', 'auth');
+$router->addRoute('GET', '/api/crop-zones', 'CropZoneController@index', 'farm');
+$router->addRoute('GET', '/api/crop-zones/{id}', 'CropZoneController@show', 'farm');
+$router->addRoute('POST', '/api/crop-zones', 'CropZoneController@store', 'farm');
+$router->addRoute('PUT', '/api/crop-zones/{id}', 'CropZoneController@update', 'farm');
+$router->addRoute('DELETE', '/api/crop-zones/{id}', 'CropZoneController@delete', 'farm');
 
-$router->addRoute('GET', '/api/water-resources', 'WaterResourceController@index', 'auth');
-$router->addRoute('GET', '/api/water-resources/{id}', 'WaterResourceController@show', 'auth');
-$router->addRoute('POST', '/api/water-resources', 'WaterResourceController@store', 'auth');
-$router->addRoute('PUT', '/api/water-resources/{id}', 'WaterResourceController@update', 'auth');
-$router->addRoute('DELETE', '/api/water-resources/{id}', 'WaterResourceController@delete', 'auth');
+$router->addRoute('GET', '/api/water-resources', 'WaterResourceController@index', 'farm');
+$router->addRoute('GET', '/api/water-resources/{id}', 'WaterResourceController@show', 'farm');
+$router->addRoute('POST', '/api/water-resources', 'WaterResourceController@store', 'farm');
+$router->addRoute('PUT', '/api/water-resources/{id}', 'WaterResourceController@update', 'farm');
+$router->addRoute('DELETE', '/api/water-resources/{id}', 'WaterResourceController@delete', 'farm');
 
-$router->addRoute('GET', '/api/crop-plans', 'CropPlanController@index', 'auth');
-$router->addRoute('GET', '/api/crop-plans/{id}', 'CropPlanController@show', 'auth');
-$router->addRoute('POST', '/api/crop-plans', 'CropPlanController@store', 'auth');
-$router->addRoute('PUT', '/api/crop-plans/{id}', 'CropPlanController@update', 'auth');
-$router->addRoute('DELETE', '/api/crop-plans/{id}', 'CropPlanController@delete', 'auth');
+$router->addRoute('GET', '/api/crop-plans', 'CropPlanController@index', 'farm');
+$router->addRoute('GET', '/api/crop-plans/{id}', 'CropPlanController@show', 'farm');
+$router->addRoute('POST', '/api/crop-plans', 'CropPlanController@store', 'farm');
+$router->addRoute('PUT', '/api/crop-plans/{id}', 'CropPlanController@update', 'farm');
+$router->addRoute('DELETE', '/api/crop-plans/{id}', 'CropPlanController@delete', 'farm');
 
-$router->addRoute('GET', '/api/harvests', 'HarvestController@index', 'auth');
-$router->addRoute('GET', '/api/harvests/{id}', 'HarvestController@show', 'auth');
-$router->addRoute('POST', '/api/harvests', 'HarvestController@store', 'auth');
-$router->addRoute('PUT', '/api/harvests/{id}', 'HarvestController@update', 'auth');
-$router->addRoute('DELETE', '/api/harvests/{id}', 'HarvestController@delete', 'auth');
+$router->addRoute('GET', '/api/harvests', 'HarvestController@index', 'farm');
+$router->addRoute('GET', '/api/harvests/{id}', 'HarvestController@show', 'farm');
+$router->addRoute('POST', '/api/harvests', 'HarvestController@store', 'farm');
+$router->addRoute('PUT', '/api/harvests/{id}', 'HarvestController@update', 'farm');
+$router->addRoute('DELETE', '/api/harvests/{id}', 'HarvestController@delete', 'farm');
 
-$router->addRoute('GET', '/api/harvest-feedback', 'HarvestFeedbackController@index', 'auth');
-$router->addRoute('GET', '/api/harvest-feedback/{id}', 'HarvestFeedbackController@show', 'auth');
-$router->addRoute('POST', '/api/harvest-feedback', 'HarvestFeedbackController@store', 'auth');
-$router->addRoute('PUT', '/api/harvest-feedback/{id}', 'HarvestFeedbackController@update', 'auth');
-$router->addRoute('DELETE', '/api/harvest-feedback/{id}', 'HarvestFeedbackController@delete', 'auth');
+$router->addRoute('GET', '/api/harvest-feedback', 'HarvestFeedbackController@index', 'farm');
+$router->addRoute('GET', '/api/harvest-feedback/{id}', 'HarvestFeedbackController@show', 'farm');
+$router->addRoute('POST', '/api/harvest-feedback', 'HarvestFeedbackController@store', 'farm');
+$router->addRoute('PUT', '/api/harvest-feedback/{id}', 'HarvestFeedbackController@update', 'farm');
+$router->addRoute('DELETE', '/api/harvest-feedback/{id}', 'HarvestFeedbackController@delete', 'farm');
 
-$router->addRoute('GET', '/api/farm-inputs', 'FarmInputController@index', 'auth');
-$router->addRoute('GET', '/api/farm-input-batches', 'FarmInputBatchController@index', 'auth');
-$router->addRoute('GET', '/api/farm-inputs/{id}', 'FarmInputController@show', 'auth');
-$router->addRoute('GET', '/api/farm-inputs/{id}/movements', 'FarmInputMovementController@index', 'auth');
-$router->addRoute('POST', '/api/farm-inputs/receipts', 'FarmInputController@receive', 'auth');
-$router->addRoute('POST', '/api/farm-inputs/{id}/adjustments', 'FarmInputController@adjust', 'auth');
-$router->addRoute('POST', '/api/farm-inputs', 'FarmInputController@store', 'auth');
-$router->addRoute('PUT', '/api/farm-inputs/{id}', 'FarmInputController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-inputs/{id}', 'FarmInputController@delete', 'auth');
+$router->addRoute('GET', '/api/farm-inputs', 'FarmInputController@index', 'farm');
+$router->addRoute('GET', '/api/farm-input-batches', 'FarmInputBatchController@index', 'farm');
+$router->addRoute('GET', '/api/farm-inputs/{id}', 'FarmInputController@show', 'farm');
+$router->addRoute('GET', '/api/farm-inputs/{id}/movements', 'FarmInputMovementController@index', 'farm');
+$router->addRoute('POST', '/api/farm-inputs/receipts', 'FarmInputController@receive', 'farm');
+$router->addRoute('POST', '/api/farm-inputs/{id}/adjustments', 'FarmInputController@adjust', 'farm');
+$router->addRoute('POST', '/api/farm-inputs', 'FarmInputController@store', 'farm');
+$router->addRoute('PUT', '/api/farm-inputs/{id}', 'FarmInputController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-inputs/{id}', 'FarmInputController@delete', 'farm');
 
-$router->addRoute('GET', '/api/input-batches', 'InputBatchController@index', 'auth');
-$router->addRoute('GET', '/api/compost-batches', 'CompostBatchController@index', 'auth');
-$router->addRoute('POST', '/api/compost-batches', 'CompostBatchController@store', 'auth');
-$router->addRoute('PUT', '/api/compost-batches/{id}', 'CompostBatchController@update', 'auth');
-$router->addRoute('DELETE', '/api/compost-batches/{id}', 'CompostBatchController@delete', 'auth');
-$router->addRoute('POST', '/api/compost-batches/{id}/logs', 'CompostBatchController@addLog', 'auth');
-$router->addRoute('POST', '/api/compost-batches/{id}/harvest', 'CompostBatchController@harvest', 'auth');
-$router->addRoute('DELETE', '/api/compost-logs/{id}', 'CompostBatchController@deleteLog', 'auth');
+$router->addRoute('GET', '/api/input-batches', 'InputBatchController@index', 'farm');
+$router->addRoute('GET', '/api/compost-batches', 'CompostBatchController@index', 'farm');
+$router->addRoute('POST', '/api/compost-batches', 'CompostBatchController@store', 'farm');
+$router->addRoute('PUT', '/api/compost-batches/{id}', 'CompostBatchController@update', 'farm');
+$router->addRoute('DELETE', '/api/compost-batches/{id}', 'CompostBatchController@delete', 'farm');
+$router->addRoute('POST', '/api/compost-batches/{id}/logs', 'CompostBatchController@addLog', 'farm');
+$router->addRoute('DELETE', '/api/compost-logs/{id}', 'CompostBatchController@deleteLog', 'farm');
 
-$router->addRoute('GET', '/api/farm-input-usage', 'FarmInputUsageController@index', 'auth');
-$router->addRoute('GET', '/api/farm-input-usage/{id}', 'FarmInputUsageController@show', 'auth');
-$router->addRoute('POST', '/api/farm-input-usage', 'FarmInputUsageController@store', 'auth');
-$router->addRoute('PUT', '/api/farm-input-usage/{id}', 'FarmInputUsageController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-input-usage/{id}', 'FarmInputUsageController@delete', 'auth');
+$router->addRoute('GET', '/api/farm-input-usage', 'FarmInputUsageController@index', 'farm');
+$router->addRoute('GET', '/api/farm-input-usage/{id}', 'FarmInputUsageController@show', 'farm');
+$router->addRoute('POST', '/api/farm-input-usage', 'FarmInputUsageController@store', 'farm');
+$router->addRoute('PUT', '/api/farm-input-usage/{id}', 'FarmInputUsageController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-input-usage/{id}', 'FarmInputUsageController@delete', 'farm');
 
-$router->addRoute('GET', '/api/farm-pests', 'FarmPestController@index', 'auth');
-$router->addRoute('GET', '/api/farm-pests/{id}', 'FarmPestController@show', 'auth');
-$router->addRoute('POST', '/api/farm-pests', 'FarmPestController@store', 'auth');
-$router->addRoute('PUT', '/api/farm-pests/{id}', 'FarmPestController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-pests/{id}', 'FarmPestController@delete', 'auth');
+$router->addRoute('GET', '/api/farm-pests', 'FarmPestController@index', 'farm');
+$router->addRoute('GET', '/api/farm-pests/{id}', 'FarmPestController@show', 'farm');
+$router->addRoute('POST', '/api/farm-pests', 'FarmPestController@store', 'farm');
+$router->addRoute('PUT', '/api/farm-pests/{id}', 'FarmPestController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-pests/{id}', 'FarmPestController@delete', 'farm');
 
-$router->addRoute('GET', '/api/farm-pest-treatments', 'FarmPestTreatmentController@index', 'auth');
-$router->addRoute('GET', '/api/farm-pest-treatments/{id}', 'FarmPestTreatmentController@show', 'auth');
-$router->addRoute('POST', '/api/farm-pest-treatments', 'FarmPestTreatmentController@store', 'auth');
-$router->addRoute('PUT', '/api/farm-pest-treatments/{id}', 'FarmPestTreatmentController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-pest-treatments/{id}', 'FarmPestTreatmentController@delete', 'auth');
+$router->addRoute('GET', '/api/farm-pest-treatments', 'FarmPestTreatmentController@index', 'farm');
+$router->addRoute('GET', '/api/farm-pest-treatments/{id}', 'FarmPestTreatmentController@show', 'farm');
+$router->addRoute('POST', '/api/farm-pest-treatments', 'FarmPestTreatmentController@store', 'farm');
+$router->addRoute('PUT', '/api/farm-pest-treatments/{id}', 'FarmPestTreatmentController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-pest-treatments/{id}', 'FarmPestTreatmentController@delete', 'farm');
 
-$router->addRoute('GET', '/api/farm-pest-evaluations', 'FarmPestEvaluationController@index', 'auth');
-$router->addRoute('GET', '/api/farm-pest-evaluations/{id}', 'FarmPestEvaluationController@show', 'auth');
-$router->addRoute('POST', '/api/farm-pest-evaluations', 'FarmPestEvaluationController@store', 'auth');
-$router->addRoute('PUT', '/api/farm-pest-evaluations/{id}', 'FarmPestEvaluationController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-pest-evaluations/{id}', 'FarmPestEvaluationController@delete', 'auth');
+$router->addRoute('GET', '/api/farm-pest-evaluations', 'FarmPestEvaluationController@index', 'farm');
+$router->addRoute('GET', '/api/farm-pest-evaluations/{id}', 'FarmPestEvaluationController@show', 'farm');
+$router->addRoute('POST', '/api/farm-pest-evaluations', 'FarmPestEvaluationController@store', 'farm');
+$router->addRoute('PUT', '/api/farm-pest-evaluations/{id}', 'FarmPestEvaluationController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-pest-evaluations/{id}', 'FarmPestEvaluationController@delete', 'farm');
 
-$router->addRoute('GET', '/api/farm-equipment', 'FarmEquipmentController@index', 'auth');
-$router->addRoute('GET', '/api/farm-equipment/{id}', 'FarmEquipmentController@show', 'auth');
-$router->addRoute('POST', '/api/farm-equipment', 'FarmEquipmentController@store', 'auth');
-$router->addRoute('PUT', '/api/farm-equipment/{id}', 'FarmEquipmentController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-equipment/{id}', 'FarmEquipmentController@delete', 'auth');
+$router->addRoute('GET', '/api/farm-equipment', 'FarmEquipmentController@index', 'farm');
+$router->addRoute('GET', '/api/farm-equipment/{id}', 'FarmEquipmentController@show', 'farm');
+$router->addRoute('POST', '/api/farm-equipment', 'FarmEquipmentController@store', 'farm');
+$router->addRoute('PUT', '/api/farm-equipment/{id}', 'FarmEquipmentController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-equipment/{id}', 'FarmEquipmentController@delete', 'farm');
 
-$router->addRoute('GET', '/api/farm-equipment-maintenances', 'FarmEquipmentMaintenanceController@index', 'auth');
-$router->addRoute('GET', '/api/farm-equipment-maintenances/{id}', 'FarmEquipmentMaintenanceController@show', 'auth');
-$router->addRoute('POST', '/api/farm-equipment-maintenances', 'FarmEquipmentMaintenanceController@store', 'auth');
-$router->addRoute('PUT', '/api/farm-equipment-maintenances/{id}', 'FarmEquipmentMaintenanceController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-equipment-maintenances/{id}', 'FarmEquipmentMaintenanceController@delete', 'auth');
+$router->addRoute('GET', '/api/farm-equipment-maintenances', 'FarmEquipmentMaintenanceController@index', 'farm');
+$router->addRoute('GET', '/api/farm-equipment-maintenances/{id}', 'FarmEquipmentMaintenanceController@show', 'farm');
+$router->addRoute('POST', '/api/farm-equipment-maintenances', 'FarmEquipmentMaintenanceController@store', 'farm');
+$router->addRoute('PUT', '/api/farm-equipment-maintenances/{id}', 'FarmEquipmentMaintenanceController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-equipment-maintenances/{id}', 'FarmEquipmentMaintenanceController@delete', 'farm');
 
-$router->addRoute('GET', '/api/farm-budgets', 'FarmBudgetController@index', 'auth');
-$router->addRoute('GET', '/api/farm-budgets/{id}', 'FarmBudgetController@show', 'auth');
-$router->addRoute('POST', '/api/farm-budgets', 'FarmBudgetController@store', 'auth');
-$router->addRoute('PUT', '/api/farm-budgets/{id}', 'FarmBudgetController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-budgets/{id}', 'FarmBudgetController@delete', 'auth');
+$router->addRoute('GET', '/api/farm-budgets', 'FarmBudgetController@index', 'farm');
+$router->addRoute('GET', '/api/farm-budgets/{id}', 'FarmBudgetController@show', 'farm');
+$router->addRoute('POST', '/api/farm-budgets', 'FarmBudgetController@store', 'farm');
+$router->addRoute('PUT', '/api/farm-budgets/{id}', 'FarmBudgetController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-budgets/{id}', 'FarmBudgetController@delete', 'farm');
 
-$router->addRoute('GET', '/api/farm-expenses', 'FarmExpenseController@index', 'auth');
-$router->addRoute('GET', '/api/farm-expenses/{id}', 'FarmExpenseController@show', 'auth');
-$router->addRoute('POST', '/api/farm-expenses', 'FarmExpenseController@store', 'auth');
-$router->addRoute('PUT', '/api/farm-expenses/{id}', 'FarmExpenseController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-expenses/{id}', 'FarmExpenseController@delete', 'auth');
+$router->addRoute('GET', '/api/farm-expenses', 'FarmExpenseController@index', 'farm');
+$router->addRoute('GET', '/api/farm-expenses/{id}', 'FarmExpenseController@show', 'farm');
+$router->addRoute('POST', '/api/farm-expenses', 'FarmExpenseController@store', 'farm');
+$router->addRoute('PUT', '/api/farm-expenses/{id}', 'FarmExpenseController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-expenses/{id}', 'FarmExpenseController@delete', 'farm');
 
-$router->addRoute('GET', '/api/farm-revenues', 'FarmRevenueController@index', 'auth');
-$router->addRoute('GET', '/api/farm-revenues/{id}', 'FarmRevenueController@show', 'auth');
-$router->addRoute('POST', '/api/farm-revenues', 'FarmRevenueController@store', 'auth');
-$router->addRoute('POST', '/api/farm-revenues/{id}/delivery-note', 'FarmRevenueController@attachDeliveryNote', 'auth');
-$router->addRoute('POST', '/api/farm-revenues/{id}/delivery-link', 'DeliveryConfirmationController@send', 'auth');
+$router->addRoute('GET', '/api/farm-revenues', 'FarmRevenueController@index', 'farm');
+$router->addRoute('GET', '/api/farm-revenues/{id}', 'FarmRevenueController@show', 'farm');
+$router->addRoute('POST', '/api/farm-revenues', 'FarmRevenueController@store', 'farm');
+$router->addRoute('POST', '/api/farm-revenues/{id}/delivery-note', 'FarmRevenueController@attachDeliveryNote', 'farm');
+$router->addRoute('POST', '/api/farm-revenues/{id}/delivery-link', 'DeliveryConfirmationController@send', 'farm');
 // Public: the customer opens these with the private token from their link.
 $router->addRoute('GET', '/api/delivery-confirmations/{token}', 'DeliveryConfirmationController@show');
 $router->addRoute('POST', '/api/delivery-confirmations/{token}', 'DeliveryConfirmationController@confirm');
-$router->addRoute('PUT', '/api/farm-revenues/{id}', 'FarmRevenueController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-revenues/{id}', 'FarmRevenueController@delete', 'auth');
+$router->addRoute('PUT', '/api/farm-revenues/{id}', 'FarmRevenueController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-revenues/{id}', 'FarmRevenueController@delete', 'farm');
 
-$router->addRoute('GET', '/api/farm-customers', 'FarmCustomerController@index', 'auth');
-$router->addRoute('GET', '/api/farm-customers/{id}', 'FarmCustomerController@show', 'auth');
-$router->addRoute('POST', '/api/farm-customers', 'FarmCustomerController@store', 'auth');
-$router->addRoute('PUT', '/api/farm-customers/{id}', 'FarmCustomerController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-customers/{id}', 'FarmCustomerController@delete', 'auth');
+$router->addRoute('GET', '/api/farm-customers', 'FarmCustomerController@index', 'farm');
+$router->addRoute('GET', '/api/farm-customers/{id}', 'FarmCustomerController@show', 'farm');
+$router->addRoute('POST', '/api/farm-customers', 'FarmCustomerController@store', 'farm');
+$router->addRoute('PUT', '/api/farm-customers/{id}', 'FarmCustomerController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-customers/{id}', 'FarmCustomerController@delete', 'farm');
 
-$router->addRoute('GET', '/api/farm-risk-assessments', 'FarmRiskAssessmentController@index', 'auth');
-$router->addRoute('GET', '/api/farm-risk-assessments/{id}', 'FarmRiskAssessmentController@show', 'auth');
-$router->addRoute('POST', '/api/farm-risk-assessments', 'FarmRiskAssessmentController@store', 'auth');
-$router->addRoute('PUT', '/api/farm-risk-assessments/{id}', 'FarmRiskAssessmentController@update', 'auth');
-$router->addRoute('DELETE', '/api/farm-risk-assessments/{id}', 'FarmRiskAssessmentController@delete', 'auth');
+$router->addRoute('GET', '/api/farm-risk-assessments', 'FarmRiskAssessmentController@index', 'farm');
+$router->addRoute('GET', '/api/farm-risk-assessments/{id}', 'FarmRiskAssessmentController@show', 'farm');
+$router->addRoute('POST', '/api/farm-risk-assessments', 'FarmRiskAssessmentController@store', 'farm');
+$router->addRoute('PUT', '/api/farm-risk-assessments/{id}', 'FarmRiskAssessmentController@update', 'farm');
+$router->addRoute('DELETE', '/api/farm-risk-assessments/{id}', 'FarmRiskAssessmentController@delete', 'farm');
 
 /*
 |--------------------------------------------------------------------------

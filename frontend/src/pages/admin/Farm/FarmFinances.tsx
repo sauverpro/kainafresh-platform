@@ -597,7 +597,9 @@ export default function FarmFinances() {
       } catch (error) {
         const message = errorMessage(error);
         setCustomers([]);
-        setCustomerLoadError(message);
+        // Farm managers have no access to registered customers by design.
+        const status = (error as { status?: number }).status;
+        setCustomerLoadError(status === 403 ? null : message);
       }
     } catch (error) {
       const message = errorMessage(error);

@@ -241,12 +241,6 @@ class FarmInputController extends BaseController
                 'message' => 'Farm inputs with usage records cannot be deleted.'
             ], 409);
         }
-        if ((new InputBatch())->existsForInput($id)) {
-            $this->jsonResponse([
-                'success' => false,
-                'message' => 'Farm inputs with batches cannot be deleted.'
-            ], 409);
-        }
         if (!$this->farmInputModel->delete($id)) {
             $this->jsonResponse(['success' => false, 'message' => 'Failed to delete farm input'], 500);
         }

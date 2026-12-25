@@ -9,8 +9,8 @@ import {
   apiPostFormData,
   apiPut,
 } from "../../../api/client";
-import { batchesOfInput } from "./inputBatches";
-import type { InputBatchRecord } from "./inputBatches";
+import { batchStockOfInput } from "./inputBatches";
+import type { BatchReceipt } from "./inputBatches";
 import { BuyerCategoryFields, DeliveryFields } from "./SaleDetailFields";
 import {
   emptyBuyerCategory,
@@ -263,7 +263,7 @@ export default function CropPlanRecordsModal({
   const [usages, setUsages] = useState<InputUsageRecord[]>([]);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [farmInputs, setFarmInputs] = useState<FarmInputRecord[]>([]);
-  const [inputBatches, setInputBatches] = useState<InputBatchRecord[]>([]);
+  const [receipts, setReceipts] = useState<BatchReceipt[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -294,7 +294,7 @@ export default function CropPlanRecordsModal({
           apiGet<ApiResponse<InputUsageRecord[]>>("/api/farm-input-usage"),
           apiGet<ApiResponse<EmployeeRecord[]>>("/api/employees"),
           apiGet<ApiResponse<FarmInputRecord[]>>("/api/farm-inputs"),
-          apiGet<ApiResponse<InputBatchRecord[]>>("/api/input-batches"),
+          apiGet<ApiResponse<BatchReceipt[]>>("/api/farm-input-batches"),
         ]);
       if (
         !harvestResponse.success ||
@@ -315,7 +315,7 @@ export default function CropPlanRecordsModal({
       setUsages(usageResponse.data);
       setEmployees(employeeResponse.data);
       setFarmInputs(inputResponse.data);
-      setInputBatches(batchResponse.data);
+      setReceipts(batchResponse.data);
     } catch (error) {
       const message = errorMessage(error);
       setLoadError(message);
@@ -350,16 +350,11 @@ export default function CropPlanRecordsModal({
     (usage) => String(usage.id) === String(editingId),
   );
   const editedUsageBatchId = String(editedUsage?.input_batch_id ?? "");
-  const usageBatches = batchesOfInput(
-    inputBatches,
-    selectedInput?.id,
-  ).filter(
-    (batch) =>
-      numberValue(batch.remaining_quantity) > 0 ||
-      String(batch.id) === editedUsageBatchId,
+  const usageBatches = batchStockOfInput(receipts, selectedInput?.id).filter(
+    (batch) => batch.remaining > 0 || batch.id === editedUsageBatchId,
   );
   const selectedUsageBatch = usageBatches.find(
-    (batch) => String(batch.id) === usageForm.input_batch_id,
+    (batch) => batch.id === usageForm.input_batch_id,
   );
   // An edited usage gives its own quantity back before the new one is taken.
   const restoredQuantity =
@@ -372,7 +367,7 @@ export default function CropPlanRecordsModal({
   const usageQuantityLimit =
     numberValue(
       selectedUsageBatch
-        ? selectedUsageBatch.remaining_quantity
+        ? selectedUsageBatch.remaining
         : selectedInput?.current_stock,
     ) + restoredQuantity;
 
@@ -1491,13 +1486,10 @@ export default function CropPlanRecordsModal({
                 >
                   <option value="">Automatic (earliest expiry first)</option>
                   {usageBatches.map((batch) => (
-                    <option key={batch.id} value={String(batch.id)}>
-                      {batch.batch_code} ·{" "}
-                      {numberValue(batch.remaining_quantity)}{" "}
+                    <option key={batch.id} value={batch.id}>
+                      {batch.code} · {batch.remaining}{" "}
                       {selectedInput?.input_unit || "units"} left
-                      {batch.expiry_date
-                        ? ` · expires ${batch.expiry_date.slice(0, 10)}`
-                        : ""}
+                      {batch.expiry ? ` · expires ${batch.expiry}` : ""}
                     </option>
                   ))}
                 </select>
@@ -1786,9 +1778,9 @@ export default function CropPlanRecordsModal({
                           {usage.input_batch_id && (
                             <span className="mt-1 block text-xs text-gray-500">
                               Batch{" "}
-                              {inputBatches.find(
-                                (batch) =>
-                                  String(batch.id) ===
+                              {receipts.find(
+                                (receipt) =>
+                                  String(receipt.input_batch_id) ===
                                   String(usage.input_batch_id),
                               )?.batch_code || `#${usage.input_batch_id}`}
                             </span>
