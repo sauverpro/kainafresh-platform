@@ -1286,11 +1286,7 @@ Farm risk assessments must reference an existing farm. The API calculates the ri
 
 ### Reminders (admin only)
 
-`GET` and `PUT /api/reminder-settings` hold which upcoming dates send a reminder, how many days before, by email or phone, and who receives them. `POST /api/reminder-settings/test` (`recipient`) sends a test, and `POST /api/reminder-settings/send` sends what is due now. Each reminder goes to each recipient once, and again if the date changes. To send automatically, run this once a day with cron:
-
-```
-0 5 * * * php /path/to/backend/cron/send_reminders.php
-```
+`GET` and `PUT /api/reminder-settings` hold which upcoming dates send a reminder, how many days before, by email or phone, and who receives them. `POST /api/reminder-settings/test` (`recipient`) sends a test, and `POST /api/reminder-settings/send` sends what is due now. Each reminder goes to each recipient once, and again if the date changes. The `Daily email reminders` GitHub workflow (`.github/workflows/daily-reminders.yml`) runs `cron/send_reminders.php` on the server every day at 06:47 Kigali time, using the same SSH secrets and variables as the deploy workflow. It must be on the default branch to run on schedule; it can also be started by hand from the Actions tab. If a message fails, the run fails and the next run tries again if the date has not passed.
 
 Email uses the configured SMTP account. Text messages use [Pindo](https://pindo.io): set `SMS_API_TOKEN` and `SMS_SENDER` (a sender name approved by Pindo) in `.env`. To use another service, change `services/SmsSender.php`. To add a reminder for a new date, add it to `REMINDERS` in `services/ReminderService.php`.
 
