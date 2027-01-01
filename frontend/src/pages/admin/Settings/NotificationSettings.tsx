@@ -164,7 +164,7 @@ export default function NotificationSettings() {
         </h1>
         <p className="mt-1 text-sm text-gray-500">
           Choose which upcoming dates send a reminder, how many days before, and
-          whether it goes by email or phone.
+          whether it goes by email or phone. Reminders repeat every day until the date.
         </p>
       </div>
 

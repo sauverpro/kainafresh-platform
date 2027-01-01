@@ -255,7 +255,8 @@ class ReminderService
     }
 
     /**
-     * Sends everything that is due and was not sent before.
+     * Sends everything that is coming up and was not sent yet today, so each
+     * reminder repeats daily from its first day until its date.
      *
      * @param string $source "cron" or "manual"
      * @return array{emails_sent: int, texts_sent: int, failures: int}
@@ -334,7 +335,7 @@ class ReminderService
     private function dueItems(string $key, int $days): array
     {
         [, $label, $path, $sql] = self::REMINDERS[$key];
-        $today = new DateTimeImmutable('today', new DateTimeZone(self::TIME_ZONE));
+        $today = self::today();
         $rows = $this->execute(
             "SELECT * FROM ($sql) AS open_records WHERE due_date BETWEEN ? AND ? ORDER BY due_date, id",
             [$today->format('Y-m-d'), $today->modify("+$days days")->format('Y-m-d')]
@@ -362,16 +363,21 @@ class ReminderService
         return (bool) $this->execute('
             SELECT 1 FROM reminder_log
             WHERE reminder_key = ? AND record_id = ? AND due_date = ? AND channel = ? AND recipient = ?
-        ', [$item['key'], $item['id'], $item['due_date'], $channel, $recipient])->get_result()->fetch_row();
+                AND sent_on = ?
+        ', [
+            $item['key'], $item['id'], $item['due_date'], $channel, $recipient, self::today()->format('Y-m-d'),
+        ])->get_result()->fetch_row();
     }
 
     private function logSent(array $items, string $channel, string $recipient): void
     {
         foreach ($items as $item) {
             $this->execute('
-                INSERT IGNORE INTO reminder_log (reminder_key, record_id, due_date, channel, recipient)
-                VALUES (?, ?, ?, ?, ?)
-            ', [$item['key'], $item['id'], $item['due_date'], $channel, $recipient]);
+                INSERT IGNORE INTO reminder_log (reminder_key, record_id, due_date, channel, recipient, sent_on)
+                VALUES (?, ?, ?, ?, ?, ?)
+            ', [
+                $item['key'], $item['id'], $item['due_date'], $channel, $recipient, self::today()->format('Y-m-d'),
+            ]);
         }
     }
 
@@ -418,6 +424,11 @@ class ReminderService
         $statement->execute();
 
         return $statement;
+    }
+
+    private static function today(): DateTimeImmutable
+    {
+        return new DateTimeImmutable('today', new DateTimeZone(self::TIME_ZONE));
     }
 
     private static function siteUrl(string $path): string
