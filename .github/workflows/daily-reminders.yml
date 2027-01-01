@@ -1,80 +1,10 @@
-# name: Daily email reminders
-
-# # Runs backend/cron/send_reminders.php on the cPanel server once a day.
-# # The script decides what is due: admins choose the reminders, how many days
-# # before each date they go out, and who gets them in Settings, Notification Settings.
-# # Nothing is sent on days when nothing is due, and running twice does not send twice.
-
-# on:
-#   schedule:
-#     # 04:47 UTC = 06:47 in Kigali. Kept off the full hour, when GitHub is busiest.
-#     # Schedules only run from the repository's default branch.
-#     - cron: '47 4 * * *'
-#   workflow_dispatch:
-
-# permissions: {}
-
-# concurrency:
-#   group: daily-reminders
-#   cancel-in-progress: false
-
-# jobs:
-#   send:
-#     runs-on: ubuntu-latest
-#     timeout-minutes: 15
-
-#     steps:
-#       - name: Configure SSH
-#         env:
-#           DEPLOY_KEY: ${{ secrets.CPANEL_SSH_PRIVATE_KEY }}
-#           KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS }}
-#         run: |
-#           test -n "$DEPLOY_KEY" || { echo "::error::Set the CPANEL_SSH_PRIVATE_KEY secret"; exit 1; }
-#           test -n "$KNOWN_HOSTS" || { echo "::error::Set the CPANEL_KNOWN_HOSTS secret"; exit 1; }
-#           install -m 700 -d "$HOME/.ssh"
-#           printf '%s\n' "$DEPLOY_KEY" > "$HOME/.ssh/cpanel_deploy_key"
-#           printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-#           chmod 600 "$HOME/.ssh/cpanel_deploy_key" "$HOME/.ssh/known_hosts"
-
-#       - name: Send due reminders
-#         env:
-#           CPANEL_HOST: ${{ vars.CPANEL_HOST || 'ssh.gb.stackcp.com' }}
-#           CPANEL_USER: ${{ vars.CPANEL_USER || 'kainafresh.rw' }}
-#           CPANEL_PORT: ${{ vars.CPANEL_PORT || '22' }}
-#           REMOTE_PATH: ${{ vars.CPANEL_BACKEND_PATH }}
-#         run: |
-#           case "$REMOTE_PATH" in /*) ;; *) echo "::error::Set the CPANEL_BACKEND_PATH repository variable to an absolute path"; exit 1 ;; esac
-#           # The script exits non-zero when a message fails, which fails this run.
-#           # A lost database connection can still exit 0, so also require its summary line.
-#           set -o pipefail
-#           ssh -i "$HOME/.ssh/cpanel_deploy_key" -p "$CPANEL_PORT" \
-#             -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
-#             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-#             -o ConnectTimeout=20 -o ConnectionAttempts=3 -o ServerAliveInterval=30 \
-#             "$CPANEL_USER@$CPANEL_HOST" \
-#             "cd '$REMOTE_PATH' && php cron/send_reminders.php" \
-#             | tee reminders.log
-#           if ! grep -q 'emails: ' reminders.log; then
-#             echo
-#             echo "::error::The reminder script did not finish (see log above)"
-#             exit 1
-#           fi
-
 name: Daily email reminders
 
-# Runs backend/cron/send_reminders.php on the cPanel server every morning.
-# The script decides what is due: admins choose the reminders, how many days
-# before each date they go out, and who gets them in Settings, Notification Settings.
-# Each reminder repeats every day until its date. Running again on the same day sends
-# only what has not gone out yet.
 
 on:
   schedule:
-    # 06:47 in Kigali (UTC+2), then 09:47 in case the first run was skipped or failed.
-    # Schedules only run from the repository's default branch.
-    - cron: '47 4,7 * * *'
-    # TEMPORARY TEST, 1 January only: 19:25, 19:40 and 19:55 in Kigali. Delete after testing.
-    - cron: '25,40,55 17 1 1 *'
+    
+    - cron: '55 3,6 * * *'
   workflow_dispatch:
 
 permissions: {}

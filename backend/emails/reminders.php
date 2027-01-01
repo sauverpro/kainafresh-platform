@@ -21,7 +21,7 @@ $content = <<<HTML
 <h2 style="margin:0 0 16px;color:#076935;font-size:24px;">Coming up</h2>
 <table width="100%" cellpadding="0" cellspacing="0">{$rows}</table>
 <p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:#64748b;">
-  An administrator chose these reminders in Settings, Notification Settings.
+  Keep up with what you need to do by checking your KainaFresh account.
 </p>
 HTML;
 
